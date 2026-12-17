@@ -1,12 +1,16 @@
-# scripts 配下の変更時にテストを実行する。
+# scripts 配下や依存（package.json、yarn.lock）の変更時にテストを実行する。
 
 name: Test on scripts changes
 
 on:
   pull_request:
     types: [opened, synchronize, reopened]
+    # 依存の更新（Dependabot の PR など）は package.json と yarn.lock だけを変えるため、
+    # scripts/** だけでは起動せず、Vitest などの更新でテストが壊れても気付けない。
     paths:
       - 'scripts/**'
+      - 'package.json'
+      - 'yarn.lock'
 
 permissions:
   contents: read
