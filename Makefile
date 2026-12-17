@@ -87,6 +87,7 @@ pdf:
 pdf_press:
 	$(MAKE) generate
 	$(VIVLIOSTYLE_CLI) build --config vivliostyle.config.press.js
+	$(NODE_RUN) node ./scripts/remove-pdf-links.ts
 
 .PHONY: open
 ## pdfを開く
