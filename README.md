@@ -43,7 +43,12 @@ make cover
 make pdf_press
 ```
 
-印刷入稿用 PDF は、Vivliostyle CLI の後処理で文字・線・画像をグレースケール（K 版のみ）に変換し、塗り足しの情報（TrimBox・BleedBox）を付けて出力します。設定は [book/vivliostyle.config.press.js](book/vivliostyle.config.press.js) です。PR では CI が印刷入稿用 PDF を作り、カラーが残っていないか、フォントが埋め込まれているかなどを検査します。カラー絵文字（`™️` のように絵文字として表示される文字を含む）はグレースケールに変換されないため、検査で指摘されたら文字を見直してください。
+印刷入稿用 PDF は、モノクロ印刷向けの PDF/X-1a として出力します。設定は [book/vivliostyle.config.press.js](book/vivliostyle.config.press.js) です。
+
+- Vivliostyle CLI の後処理で、文字・線・画像をグレースケール（K 版のみ）に変換します。
+- PDF/X-1a の識別情報と出力インテント（ICC プロファイル）を付けます。ICC プロファイルは、再配布できる [book/icc/FOGRA39L_coated.icc](book/icc/) を同梱しています。印刷所からプロファイルの指定があれば差し替えてください。
+- PDF/X では印刷される範囲にリンクを置けないため、PDF を作ったあとにリンクの注釈を取り除きます（[scripts/remove-pdf-links.ts](scripts/remove-pdf-links.ts)）。見た目は変わらず、PDF 上でリンクをクリックできなくなるだけです。
+- PR とリリースの CI で、カラーや透明効果が残っていないか、フォントが埋め込まれているかなどを検査します（[scripts/check-press-pdf.ts](scripts/check-press-pdf.ts)）。カラー絵文字（`™️` のように絵文字として表示される文字を含む）や半透明の画像は PDF/X-1a に使えないため、検査で指摘されたら原稿を見直してください。
 
 もしくは、GitHub でタグに「n 版」または「n 版 m 刷」（たとえば、`初版`、`初版2刷` や `第二版一刷` など）を付けてプッシュすると、電子版および印刷入稿用 PDF を添付したリリースが作成されます。`cover` ディレクトリに表紙画像や PSD ファイルがある場合は、それらもアセットに追加します。
 

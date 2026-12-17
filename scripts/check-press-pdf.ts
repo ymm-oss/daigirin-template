@@ -7,30 +7,35 @@ import {
   PDFBool,
   PDFDict,
   PDFDocument,
+  PDFHexString,
   PDFName,
   PDFNumber,
   type PDFObject,
   PDFRawStream,
   PDFRef,
+  PDFString,
 } from 'pdf-lib'
 
 /**
  * 印刷入稿用 PDF を検査するスクリプト
  *
  * `book/output/press.pdf`（引数でパスを指定できる）が、モノクロ（K 版のみ）の
- * 印刷入稿に使える状態かを確かめ、問題があれば一覧を出して終了コード 1 で終わる。
+ * PDF/X-1a として印刷入稿に使える状態かを確かめ、問題があれば一覧を出して終了コード 1 で終わる。
  *
+ * - PDF 1.4 以下で、PDF/X-1a の識別情報と出力インテントがある
  * - すべてのページに TrimBox と BleedBox があり、塗り足しがある
  * - フォントがすべて埋め込まれている
  * - ページで使われる色が、グレー（DeviceGray）か K のみの CMYK である
  * - 画像がすべてグレーである
+ * - 透明効果（ソフトマスク、不透明度、描画モード、透明グループ）がない
+ * - リンクなどの注釈がない
  *
  * 色はページを描く命令（コンテンツストリーム）と、そこから参照される画像・フォーム・
  * Type3 フォントのグリフを再帰的にたどって調べる。
  */
 
 export type PressPdfIssue = {
-  /** 1 始まりのページ番号 */
+  /** 1 始まりのページ番号。文書全体の問題は 0 */
   page: number
   message: string
 }
@@ -208,7 +213,43 @@ const isGrayColorSpaceResource = (
   return value !== undefined && isGrayColorSpace(ctx, value)
 }
 
+/** フォームやページの透明グループを検出する。 */
+const checkGroup = (ctx: Context, dict: PDFDict) => {
+  const group = lookupDict(ctx, dict.get(name('Group')))
+  if (lookup(ctx, group?.get(name('S')))?.toString() === '/Transparency') {
+    report(ctx, '透明効果（透明グループ）があります')
+  }
+}
+
+/** グラフィックス状態の透明効果（不透明度、ソフトマスク、描画モード）を検出する。 */
+const checkExtGState = (ctx: Context, dict: PDFDict) => {
+  for (const key of ['ca', 'CA']) {
+    const alpha = lookup(ctx, dict.get(name(key)))
+    if (alpha instanceof PDFNumber && alpha.asNumber() < 1) {
+      report(ctx, '透明効果（不透明度）があります')
+    }
+  }
+  const softMask = lookup(ctx, dict.get(name('SMask')))
+  if (softMask !== undefined && softMask.toString() !== '/None') {
+    report(ctx, '透明効果（ソフトマスク）があります')
+  }
+  const blendMode = lookup(ctx, dict.get(name('BM')))
+  const blendModes =
+    blendMode instanceof PDFArray
+      ? blendMode.asArray().map((mode) => lookup(ctx, mode)?.toString())
+      : [blendMode?.toString()]
+  if (
+    blendMode !== undefined &&
+    !blendModes.some((mode) => mode === '/Normal' || mode === '/Compatible')
+  ) {
+    report(ctx, `透明効果（描画モード ${blendModes.join(' ')}）があります`)
+  }
+}
+
 const checkImage = (ctx: Context, dict: PDFDict) => {
+  if (dict.get(name('SMask')) !== undefined) {
+    report(ctx, '透明効果（ソフトマスク付きの画像）があります')
+  }
   if (lookup(ctx, dict.get(name('ImageMask'))) === PDFBool.True) return
   const colorSpace = dict.get(name('ColorSpace'))
   if (colorSpace === undefined) {
@@ -301,6 +342,15 @@ const checkOperator = (
     case 'sh':
       report(ctx, 'グラデーション（シェーディング）があります')
       break
+    case 'gs': {
+      const stateName = operands.at(-1)
+      const states = lookupDict(ctx, resources?.get(name('ExtGState')))
+      const state = stateName
+        ? lookupDict(ctx, states?.get(name(stateName.slice(1))))
+        : undefined
+      if (state) checkExtGState(ctx, state)
+      break
+    }
     case 'BI': {
       const colorSpace = inlineImageColorSpace(operands[0] ?? '')
       if (
@@ -339,6 +389,7 @@ const checkOperator = (
       if (subtype === '/Image') {
         checkImage(ctx, xObject.dict)
       } else if (subtype === '/Form') {
+        checkGroup(ctx, xObject.dict)
         const formResources =
           lookupDict(ctx, xObject.dict.get(name('Resources'))) ?? resources
         checkContent(ctx, xObject, formResources)
@@ -379,18 +430,68 @@ const checkBoxes = (ctx: Context, pageDict: PDFDict) => {
   }
 }
 
+/** 印刷物の一部として認められる注釈（トンボとトラッピング） */
+const allowedAnnotationSubtypes = ['/PrinterMark', '/TrapNet']
+
+const checkAnnotations = (ctx: Context, pageDict: PDFDict) => {
+  const annots = lookup(ctx, pageDict.get(name('Annots')))
+  if (!(annots instanceof PDFArray)) return
+  for (const annot of annots.asArray()) {
+    const subtype = lookupDict(ctx, annot)?.get(name('Subtype'))?.toString()
+    if (!allowedAnnotationSubtypes.includes(subtype ?? '')) {
+      report(ctx, `リンクなどの注釈があります（${subtype}）`)
+    }
+  }
+}
+
+const textOf = (value: PDFObject | undefined) =>
+  value instanceof PDFString || value instanceof PDFHexString
+    ? value.decodeText()
+    : undefined
+
+/** 文書全体の PDF/X-1a の条件（バージョン、識別情報、出力インテント）を調べる。 */
+const checkPdfx = (ctx: Context, pdfBytes: Uint8Array) => {
+  const version = /^%PDF-(\d+\.\d+)/.exec(
+    Buffer.from(pdfBytes.subarray(0, 16)).toString('latin1'),
+  )?.[1]
+  if (version === undefined || Number(version) > 1.4) {
+    report(ctx, `PDF のバージョンが 1.4 より新しいです（${version}）`)
+  }
+  const info = lookupDict(ctx, ctx.doc.context.trailerInfo.Info)
+  const pdfxVersion = textOf(lookup(ctx, info?.get(name('GTS_PDFXVersion'))))
+  if (!pdfxVersion?.startsWith('PDF/X-1a')) {
+    report(ctx, `PDF/X-1a の識別情報がありません（${pdfxVersion}）`)
+  }
+  const intents = lookup(ctx, ctx.doc.catalog.get(name('OutputIntents')))
+  const hasPdfxIntent =
+    intents instanceof PDFArray &&
+    intents.asArray().some((intent) => {
+      const dict = lookupDict(ctx, intent)
+      return (
+        dict?.get(name('S'))?.toString() === '/GTS_PDFX' &&
+        dict.get(name('DestOutputProfile')) !== undefined
+      )
+    })
+  if (!hasPdfxIntent) {
+    report(ctx, 'PDF/X の出力インテント（ICC プロファイル）がありません')
+  }
+}
+
 /**
  * PDF を検査し、見つかった問題を返す。問題がなければ空の配列を返す。
  */
 export const checkPressPdf = async (
   pdfBytes: Uint8Array,
 ): Promise<PressPdfIssue[]> => {
-  const doc = await PDFDocument.load(pdfBytes)
+  const doc = await PDFDocument.load(pdfBytes, { updateMetadata: false })
   const issues: PressPdfIssue[] = []
+  checkPdfx({ doc, page: 0, issues, visited: new Set() }, pdfBytes)
   doc.getPages().forEach((page, index) => {
     const ctx: Context = { doc, page: index + 1, issues, visited: new Set() }
     const resources = page.node.Resources()
     checkBoxes(ctx, page.node)
+    checkAnnotations(ctx, page.node)
+    checkGroup(ctx, page.node)
     checkContent(ctx, page.node.get(name('Contents')), resources)
   })
   return issues
@@ -408,7 +509,8 @@ const main = async () => {
   }
   console.error(`${pdfPath}: 印刷入稿用 PDF に問題があります。`)
   for (const issue of issues) {
-    console.error(`- ${issue.page} ページ: ${issue.message}`)
+    const where = issue.page === 0 ? '文書全体' : `${issue.page} ページ`
+    console.error(`- ${where}: ${issue.message}`)
   }
   process.exitCode = 1
 }
