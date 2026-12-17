@@ -264,13 +264,6 @@ textlint を無効にしたい文章をここに書く
 yarn install
 ```
 
-プレス版の PDF をビルドするには、Ghostscript および Xpdf も必要になります。次のコマンドでインストールします。
-
-```shell
-brew install ghostscript
-brew install xpdf
-```
-
 Yarn を利用する場合は corepack を有効にしてください。
 
 ```shell
