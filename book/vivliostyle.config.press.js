@@ -23,12 +23,12 @@ module.exports = {
       // PDF/X-1a のラベル（識別情報と出力インテント）を付ける。中身を変換する機能ではないため、
       // 色・フォント・透明効果は scripts/check-press-pdf.ts で確かめ、リンクの注釈は
       // scripts/remove-pdf-links.ts で取り除いて、PDF/X-1a の条件に合わせている。
-      // 出力インテントは同人誌の印刷所で指定がないため、再配布できる CC0 の FOGRA39 を使う。
-      // 印刷所から指定があれば、そのプロファイル（Japan Color 2001 Coated など）に差し替える。
+      // 出力インテントは、日本のオフセット印刷で一般的で、press-ready も使っていた
+      // Japan Color 2001 Coated にする。印刷所から指定があれば、そのプロファイルに差し替える。
       // パスの基準は entryContext（./manuscripts）。
       pdfx: {
         version: 'X-1a:2003',
-        outputIntent: '../icc/FOGRA39L_coated.icc',
+        outputIntent: '../icc/JapanColor2001Coated.icc',
       },
     },
   },
