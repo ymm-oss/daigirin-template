@@ -14,6 +14,7 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: write
 
 jobs:
   check-press-pdf:
@@ -44,14 +45,36 @@ jobs:
 
       # 印刷入稿用 PDF を検査する
       - name: Check press PDF
+        id: check
         run: yarn check:press "${PRESS_PDF_PATH}"
 
-      # 検査に失敗したときは、原因を確かめられるように PDF をアップロードする
+      # 検査の結果にかかわらず、レビューで確かめられるように PDF をアップロードする
       - name: Upload press PDF
-        if: failure()
+        id: upload
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: press.pdf
           path: ${{ env.PRESS_PDF_PATH }}
           if-no-files-found: ignore
           archive: false
+
+      # PR に PDF のリンクと検査の結果をコメントする。
+      # フォークと Dependabot の PR では GITHUB_TOKEN が読み取り専用でコメントできないため、
+      # 失敗させずにコメントを省く。
+      - name: Create PR Comment
+        if: >-
+          ${{ !cancelled()
+          && steps.upload.outputs.artifact-id != ''
+          && github.event.pull_request.head.repo.fork == false
+          && github.actor != 'dependabot[bot]' }}
+        uses: peter-evans/create-or-update-comment@e8674b075228eee787fea43ef493e45ece1004c9 # v5.0.0
+        env:
+          ARTIFACT_URL: "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts/${{ steps.upload.outputs.artifact-id }}"
+          CHECK_RESULT: "${{ steps.check.outcome == 'success' && ':white_check_mark: 検査に合格しました' || ':x: 検査で問題が見つかりました。ワークフローのログを確認してください' }}"
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          issue-number: ${{ github.event.pull_request.number }}
+          body: |
+            :printer: 印刷入稿用の [PDF](${{ env.ARTIFACT_URL }}) が作成されました（${{ env.CHECK_RESULT }}）
