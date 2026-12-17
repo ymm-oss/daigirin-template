@@ -19,6 +19,7 @@
     "clean": "rm -rf ./book/output/ ./book/manuscripts/generated/",
     "clean:edited": "rm -rf ./book/manuscripts/edited/",
     "cover": "node ./scripts/InsertCoverImage.ts",
+    "check:press": "node ./scripts/check-press-pdf.ts",
     "test": "vitest run",
     "check": "biome check",
     "check-write": "biome check --write"

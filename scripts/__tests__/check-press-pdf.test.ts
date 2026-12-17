@@ -1,0 +1,198 @@
+import {
+  cmyk,
+  grayscale,
+  PDFDocument,
+  PDFName,
+  PDFOperator,
+  type PDFPage,
+  popGraphicsState,
+  pushGraphicsState,
+  rgb,
+  StandardFonts,
+} from 'pdf-lib'
+import { checkPressPdf, tokenizeContentStream } from '../check-press-pdf.ts'
+
+/** 塗り足しのある 1 ページの PDF を作り、ページに描く処理を渡す。 */
+const createPdf = async (
+  draw: (page: PDFPage, doc: PDFDocument) => void | Promise<void>,
+  { bleed = true }: { bleed?: boolean } = {},
+) => {
+  const doc = await PDFDocument.create()
+  const page = doc.addPage([200, 200])
+  page.setTrimBox(10, 10, 180, 180)
+  if (bleed) page.setBleedBox(5, 5, 190, 190)
+  else page.setBleedBox(10, 10, 180, 180)
+  await draw(page, doc)
+  return doc.save()
+}
+
+/** 1x1 の画像 XObject をページに置く。 */
+const drawImage = (
+  page: PDFPage,
+  doc: PDFDocument,
+  colorSpace: string,
+  components: number,
+) => {
+  const image = doc.context.stream(new Uint8Array(components).fill(128), {
+    Type: 'XObject',
+    Subtype: 'Image',
+    Width: 1,
+    Height: 1,
+    ColorSpace: colorSpace,
+    BitsPerComponent: 8,
+  })
+  const ref = doc.context.register(image)
+  const imageName = page.node.newXObject('Im', ref)
+  page.pushOperators(
+    pushGraphicsState(),
+    PDFOperator.of('Do' as never, [imageName]),
+    popGraphicsState(),
+  )
+}
+
+const messagesOf = async (pdf: Uint8Array) =>
+  (await checkPressPdf(pdf)).map((issue) => issue.message)
+
+describe('checkPressPdf', () => {
+  it('グレーだけで描かれ、塗り足しのある PDF は問題なし', async () => {
+    const pdf = await createPdf((page, doc) => {
+      page.drawRectangle({
+        x: 20,
+        y: 20,
+        width: 50,
+        height: 50,
+        color: grayscale(0.5),
+      })
+      drawImage(page, doc, 'DeviceGray', 1)
+    })
+    expect(await checkPressPdf(pdf)).toEqual([])
+  })
+
+  it('K だけの CMYK は問題なし', async () => {
+    const pdf = await createPdf((page) => {
+      page.drawRectangle({
+        x: 20,
+        y: 20,
+        width: 50,
+        height: 50,
+        color: cmyk(0, 0, 0, 1),
+      })
+    })
+    expect(await checkPressPdf(pdf)).toEqual([])
+  })
+
+  it('RGB の色指定を検出する', async () => {
+    const pdf = await createPdf((page) => {
+      page.drawRectangle({
+        x: 20,
+        y: 20,
+        width: 50,
+        height: 50,
+        color: rgb(0, 0, 0),
+      })
+    })
+    expect(await messagesOf(pdf)).toEqual(['RGB の色指定があります'])
+  })
+
+  it('K 以外の版を使う CMYK を検出する', async () => {
+    const pdf = await createPdf((page) => {
+      page.drawRectangle({
+        x: 20,
+        y: 20,
+        width: 50,
+        height: 50,
+        color: cmyk(1, 0, 0, 0),
+      })
+    })
+    expect(await messagesOf(pdf)).toEqual([
+      'K 以外の版（C・M・Y）を使う色指定があります',
+    ])
+  })
+
+  it('RGB の画像を検出する', async () => {
+    const pdf = await createPdf((page, doc) => {
+      drawImage(page, doc, 'DeviceRGB', 3)
+    })
+    expect(await messagesOf(pdf)).toEqual([
+      'グレーではない画像があります（/DeviceRGB）',
+    ])
+  })
+
+  it('フォームの中の RGB の色指定も検出する', async () => {
+    const pdf = await createPdf((page, doc) => {
+      const form = doc.context.stream('1 0 0 rg 0 0 10 10 re f', {
+        Type: 'XObject',
+        Subtype: 'Form',
+        BBox: [0, 0, 10, 10],
+      })
+      const formName = page.node.newXObject('Fm', doc.context.register(form))
+      page.pushOperators(PDFOperator.of('Do' as never, [formName]))
+    })
+    expect(await messagesOf(pdf)).toEqual(['RGB の色指定があります'])
+  })
+
+  it('グラデーション（シェーディング）を検出する', async () => {
+    const pdf = await createPdf((page) => {
+      page.pushOperators(PDFOperator.of('sh' as never, [PDFName.of('Sh0')]))
+    })
+    expect(await messagesOf(pdf)).toEqual([
+      'グラデーション（シェーディング）があります',
+    ])
+  })
+
+  it('埋め込まれていないフォントを検出する', async () => {
+    const pdf = await createPdf(async (page, doc) => {
+      const font = await doc.embedFont(StandardFonts.Helvetica)
+      page.drawText('A', { x: 20, y: 20, font, color: grayscale(0) })
+    })
+    expect(await messagesOf(pdf)).toEqual([
+      '埋め込まれていないフォントがあります（/Helvetica）',
+    ])
+  })
+
+  it('塗り足しがないページを検出する', async () => {
+    const pdf = await createPdf(() => {}, { bleed: false })
+    expect(await messagesOf(pdf)).toEqual([
+      '塗り足しがありません（BleedBox が TrimBox より大きくない）',
+    ])
+  })
+
+  it('問題のあるページ番号を返す', async () => {
+    const doc = await PDFDocument.create()
+    for (const color of [grayscale(0), rgb(1, 0, 0)]) {
+      const page = doc.addPage([200, 200])
+      page.setTrimBox(10, 10, 180, 180)
+      page.setBleedBox(5, 5, 190, 190)
+      page.drawRectangle({ x: 20, y: 20, width: 50, height: 50, color })
+    }
+    expect(await checkPressPdf(await doc.save())).toEqual([
+      { page: 2, message: 'RGB の色指定があります' },
+    ])
+  })
+})
+
+describe('tokenizeContentStream', () => {
+  const tokenize = (content: string) =>
+    tokenizeContentStream(Buffer.from(content, 'latin1'))
+
+  it('オペランドとオペレーターに分ける', () => {
+    expect(tokenize('0 0 0 1 k /CS0 cs')).toEqual([
+      { operator: 'k', operands: ['0', '0', '0', '1'] },
+      { operator: 'cs', operands: ['/CS0'] },
+    ])
+  })
+
+  it('文字列の中の語をオペレーターとして扱わない', () => {
+    expect(tokenize('(1 0 0 rg \\) RG) Tj')).toEqual([
+      { operator: 'Tj', operands: ['(1 0 0 rg \\) RG)'] },
+    ])
+  })
+
+  it('インライン画像のデータを読み飛ばし、辞書を残す', () => {
+    const operators = tokenize(
+      'BI /W 1 /H 1 /CS /RGB /BPC 8 ID \x00rg\xff EI 0 g',
+    )
+    expect(operators.map((op) => op.operator)).toEqual(['BI', 'g'])
+    expect(operators[0].operands[0]).toContain('/CS /RGB')
+  })
+})

@@ -43,6 +43,8 @@ make cover
 make pdf_press
 ```
 
+印刷入稿用 PDF は、Vivliostyle CLI の後処理で文字・線・画像をグレースケール（K 版のみ）に変換し、塗り足しの情報（TrimBox・BleedBox）を付けて出力します。設定は [book/vivliostyle.config.press.js](book/vivliostyle.config.press.js) です。PR では CI が印刷入稿用 PDF を作り、カラーが残っていないか、フォントが埋め込まれているかなどを検査します。カラー絵文字（`™️` のように絵文字として表示される文字を含む）はグレースケールに変換されないため、検査で指摘されたら文字を見直してください。
+
 もしくは、GitHub でタグに「n 版」または「n 版 m 刷」（たとえば、`初版`、`初版2刷` や `第二版一刷` など）を付けてプッシュすると、電子版および印刷入稿用 PDF を添付したリリースが作成されます。`cover` ディレクトリに表紙画像や PSD ファイルがある場合は、それらもアセットに追加します。
 
 ## 書籍の設定
@@ -282,6 +284,7 @@ Node.js 24 以降では、scripts 配下の TypeScript ファイルも Node の�
 - `yarn lint` : textlint を実行（`make lint` 相当）
 - `yarn build` : pdf を生成（`make pdf` 相当）
 - `yarn build:press` : プレス版の pdf を生成（`make pdf_press` 相当）
+- `yarn check:press` : プレス版の pdf がモノクロ印刷の入稿に使えるかを検査する
 - `yarn cover` : 電子版 pdf と表紙画像を結合する（`make cover` 相当）
 - `yarn open` : pdf を開く（`make open` 相当）
 - `yarn clean` : 生成ファイルをすべて削除（`make clean` 相当）
