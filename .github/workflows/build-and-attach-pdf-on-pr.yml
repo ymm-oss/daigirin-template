@@ -1,5 +1,6 @@
-# PR を作成したら、PDF を作成して、その PDF を PR に添付する。
-# 作成される PDF は電子版向けです。
+# PR を作成したら、電子版と印刷入稿用の PDF を作成して、その PDF を PR に添付する。
+# 印刷入稿用 PDF は、PDF/X-1a のモノクロ印刷に使えるかも検査する（scripts/check-press-pdf.ts）。
+# 2 つの PDF を 1 つのジョブで作るのは、依存のインストールを 1 回で済ませ、PR へのコメントを 1 つにまとめるため。
 
 name: Build and Attach PDF on Pull-Request
 
@@ -30,6 +31,7 @@ jobs:
     env:
       # 生成される PDF のパス
       PDF_PATH: ./book/output/ebook.pdf
+      PRESS_PDF_PATH: ./book/output/press.pdf
 
     steps:
       # リポジトリをチェックアウト
@@ -44,7 +46,7 @@ jobs:
         with:
           node-version-file: '.node-version'
 
-      # PDF を作成する
+      # 電子版 PDF を作成する
       - name: make PDF
         run: |
           corepack enable
@@ -59,7 +61,7 @@ jobs:
             exit 1
           fi
 
-      # アーティファクトとして PDF をアップロードする
+      # アーティファクトとして電子版 PDF をアップロードする
       - name: Upload PDF as artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: artifact-upload-step
@@ -69,14 +71,45 @@ jobs:
           if-no-files-found: error
           archive: false
 
-      # PR に PDF のアーティファクトリンクを含むコメントを投稿する
+      # 印刷入稿用 PDF を作成する。
+      # リリース時の make pdf_press（Docker）ではなく yarn で作る。
+      # 設定ファイルは共通で、Docker イメージの取得と権限の調整を省いて PR の CI を軽く保つため。
+      - name: Build press PDF
+        id: build-press
+        run: yarn build:press
+
+      # 印刷入稿用 PDF を検査する
+      - name: Check press PDF
+        id: check-press
+        run: yarn check:press "${PRESS_PDF_PATH}"
+
+      # 検査の結果にかかわらず、レビューで確かめられるように印刷入稿用 PDF をアップロードする
+      - name: Upload press PDF as artifact
+        id: press-upload-step
+        if: ${{ !cancelled() && steps.build-press.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: "press.pdf"
+          path: "${{ env.PRESS_PDF_PATH }}"
+          if-no-files-found: ignore
+          archive: false
+
+      # PR に電子版と印刷入稿用の PDF のリンク、印刷入稿用 PDF の検査の結果をまとめてコメントする。
+      # 印刷入稿用 PDF の作成や検査に失敗しても、電子版のリンクは残すためにコメントする（ジョブは失敗のまま）。
+      # Dependabot の PR では GITHUB_TOKEN が読み取り専用でコメントできないため、失敗させずにコメントを省く。
       - name: Create PR Comment
+        if: ${{ !cancelled() && steps.artifact-upload-step.outputs.artifact-id != '' && github.actor != 'dependabot[bot]' }}
         uses: peter-evans/create-or-update-comment@e8674b075228eee787fea43ef493e45ece1004c9 # v5.0.0
         env:
           ARTIFACT_URL: "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts/${{ steps.artifact-upload-step.outputs.artifact-id }}"
+          PRESS_LINE: "${{ steps.press-upload-step.outputs.artifact-id != '' && format(':printer: 印刷入稿用の [PDF](https://github.com/{0}/actions/runs/{1}/artifacts/{2})', github.repository, github.run_id, steps.press-upload-step.outputs.artifact-id) || ':printer: 印刷入稿用 PDF の作成に失敗しました' }}"
+          PRESS_CHECK: "${{ steps.check-press.outcome == 'success' && ':white_check_mark: 検査に合格しました' || ':x: 検査に合格していません。ワークフローのログを確認してください' }}"
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
           issue-number: ${{ github.event.pull_request.number }}
           body: |
-            :page_facing_up: [PDF](${{ env.ARTIFACT_URL }}) が作成されました
+            PDF が作成されました。
+
+            - :page_facing_up: 電子版の [PDF](${{ env.ARTIFACT_URL }})
+            - ${{ env.PRESS_LINE }}（${{ env.PRESS_CHECK }}）
