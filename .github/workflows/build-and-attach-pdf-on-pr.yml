@@ -103,7 +103,8 @@ jobs:
         env:
           ARTIFACT_URL: "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts/${{ steps.artifact-upload-step.outputs.artifact-id }}"
           PRESS_LINE: "${{ steps.press-upload-step.outputs.artifact-id != '' && format(':printer: 印刷入稿用の [PDF](https://github.com/{0}/actions/runs/{1}/artifacts/{2})', github.repository, github.run_id, steps.press-upload-step.outputs.artifact-id) || ':printer: 印刷入稿用 PDF の作成に失敗しました' }}"
-          PRESS_CHECK: "${{ steps.check-press.outcome == 'success' && ':white_check_mark: 検査に合格しました' || ':x: 検査に合格していません。ワークフローのログを確認してください' }}"
+          # 全角の括弧に続くと :white_check_mark: のようなショートコードが絵文字にならないため、絵文字の文字を直接書く。
+          PRESS_CHECK: "${{ steps.check-press.outcome == 'success' && '✅ 検査に合格しました' || '❌ 検査に合格していません。ワークフローのログを確認してください' }}"
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
