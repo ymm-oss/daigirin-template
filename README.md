@@ -50,6 +50,27 @@ make pdf_press
 - PDF/X では印刷される範囲にリンクを置けないため、PDF を作ったあとにリンクの注釈を取り除きます（[scripts/remove-pdf-links.ts](scripts/remove-pdf-links.ts)）。見た目は変わらず、PDF 上でリンクをクリックできなくなるだけです。
 - PR とリリースの CI で、カラーや透明効果が残っていないか、フォントが埋め込まれているかなどを検査します（[scripts/check-press-pdf.ts](scripts/check-press-pdf.ts)）。カラー絵文字（`™️` のように絵文字として表示される文字を含む）や半透明の画像は PDF/X-1a に使えないため、検査で指摘されたら原稿を見直してください。
 
+#### 文字をアウトライン化した印刷入稿用 PDF（オプション）
+
+通常の印刷入稿用 PDF は、フォントを埋め込むだけで、文字をアウトライン化しません。主な入稿先の案内でも、フォントの埋め込みだけが求められています。印刷所からアウトライン化を求められたときは、次のコマンドで、文字を図形（アウトライン）にした `book/output/press-outline.pdf` を作れます。通常の `book/output/press.pdf` もそのまま残ります。
+
+```shell
+make pdf_press_outline
+```
+
+ローカルの Node.js で作る場合は、Ghostscript をインストールしてから実行します。`make pdf_press_outline` は、Vivliostyle CLI の Docker イメージに入っている Ghostscript を使うため、インストールは不要です。
+
+```shell
+brew install ghostscript   # macOS。Ubuntu では sudo apt-get install ghostscript
+yarn build:press:outline   # 印刷入稿用 PDF を作り、文字をアウトライン化する
+yarn check:press:outline   # 検査する
+```
+
+- 印刷入稿用 PDF を Ghostscript（`-dNoOutputFonts`）で作り直し、PDF 1.4 のグレースケールのまま、元の PDF の PDF/X-1a の識別情報と出力インテントを付け直します（[scripts/outline-press-pdf.ts](scripts/outline-press-pdf.ts)）。
+- Ghostscript の変換は予測しにくく、文字が意図せず画像になる（ラスタライズされる）ことがあります。作り直す前の PDF になかった、ページ全体を覆う画像が現れたら、エラーにします。
+- `yarn check:press:outline` は、通常の検査に加えて、フォントや文字を描く命令が残っていないことを確かめます。
+- アウトライン化すると、PDF 上で文字を検索・コピーできなくなり、ファイルも大きくなります。PDF のビューアーで低い倍率で表示すると、文字が太く見えることがありますが、印刷される形は変わりません。
+
 もしくは、GitHub でタグに「n 版」または「n 版 m 刷」（たとえば、`初版`、`初版2刷` や `第二版一刷` など）を付けてプッシュすると、電子版および印刷入稿用 PDF を添付したリリースが作成されます。`cover` ディレクトリに表紙画像や PSD ファイルがある場合は、それらもアセットに追加します。
 
 ## 書籍の設定
