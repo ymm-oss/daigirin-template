@@ -29,6 +29,7 @@ import {
  * - 画像がすべてグレーである
  * - 透明効果（ソフトマスク、不透明度、描画モード、透明グループ）がない
  * - リンクなどの注釈がない
+ * - `--outlined` を付けたときは、文字がアウトライン化されている（フォントも、文字を描く命令もない）
  *
  * 色はページを描く命令（コンテンツストリーム）と、そこから参照される画像・フォーム・
  * Type3 フォントのグリフを再帰的にたどって調べる。
@@ -146,11 +147,17 @@ const inlineImageColorSpace = (dict: string) => {
   return /\/(?:IM|ImageMask)\s+true/.test(dict) ? 'ImageMask' : undefined
 }
 
+export type CheckPressPdfOptions = {
+  /** 文字がアウトライン化されている（フォントを使っていない）ことも確かめる */
+  outlined?: boolean
+}
+
 type Context = {
   doc: PDFDocument
   page: number
   issues: PressPdfIssue[]
   visited: Set<string>
+  outlined?: boolean
 }
 
 const lookup = (ctx: Context, value: PDFObject | undefined) =>
@@ -371,9 +378,27 @@ const checkOperator = (
       if (fontDict && !ctx.visited.has(key)) {
         ctx.visited.add(key)
         checkFont(ctx, fontDict)
+        if (ctx.outlined) {
+          const baseFont = lookup(ctx, fontDict.get(name('BaseFont')))
+          report(
+            ctx,
+            `アウトライン化されていないフォントがあります（${baseFont?.toString()}）`,
+          )
+        }
       }
       break
     }
+    case 'Tj':
+    case 'TJ':
+    case "'":
+    case '"':
+      if (ctx.outlined) {
+        report(
+          ctx,
+          'アウトライン化されていない文字（文字を描く命令）があります',
+        )
+      }
+      break
     case 'Do': {
       const xObjectName = operands.at(-1)
       const xObjects = lookupDict(ctx, resources?.get(name('XObject')))
@@ -482,12 +507,19 @@ const checkPdfx = (ctx: Context, pdfBytes: Uint8Array) => {
  */
 export const checkPressPdf = async (
   pdfBytes: Uint8Array,
+  { outlined = false }: CheckPressPdfOptions = {},
 ): Promise<PressPdfIssue[]> => {
   const doc = await PDFDocument.load(pdfBytes, { updateMetadata: false })
   const issues: PressPdfIssue[] = []
   checkPdfx({ doc, page: 0, issues, visited: new Set() }, pdfBytes)
   doc.getPages().forEach((page, index) => {
-    const ctx: Context = { doc, page: index + 1, issues, visited: new Set() }
+    const ctx: Context = {
+      doc,
+      page: index + 1,
+      issues,
+      visited: new Set(),
+      outlined,
+    }
     const resources = page.node.Resources()
     checkBoxes(ctx, page.node)
     checkAnnotations(ctx, page.node)
@@ -497,12 +529,180 @@ export const checkPressPdf = async (
   return issues
 }
 
+type Matrix = [number, number, number, number, number, number]
+
+const identity: Matrix = [1, 0, 0, 1, 0, 0]
+
+/** PDF の変換行列の積（m を適用してから n を適用する） */
+const multiply = (m: Matrix, n: Matrix): Matrix => [
+  m[0] * n[0] + m[1] * n[2],
+  m[0] * n[1] + m[1] * n[3],
+  m[2] * n[0] + m[3] * n[2],
+  m[2] * n[1] + m[3] * n[3],
+  m[4] * n[0] + m[5] * n[2] + n[4],
+  m[4] * n[1] + m[5] * n[3] + n[5],
+]
+
+/** 画像（単位正方形）を変換行列で置いたときの外接矩形 */
+const imageBounds = (ctm: Matrix) => {
+  const points = [
+    [0, 0],
+    [1, 0],
+    [0, 1],
+    [1, 1],
+  ].map(([x, y]) => [
+    x * ctm[0] + y * ctm[2] + ctm[4],
+    x * ctm[1] + y * ctm[3] + ctm[5],
+  ])
+  const xs = points.map(([x]) => x)
+  const ys = points.map(([, y]) => y)
+  return {
+    left: Math.min(...xs),
+    bottom: Math.min(...ys),
+    right: Math.max(...xs),
+    top: Math.max(...ys),
+  }
+}
+
+type Box = NonNullable<ReturnType<typeof boxOf>>
+
+const area = (box: Box) =>
+  Math.max(0, box.right - box.left) * Math.max(0, box.top - box.bottom)
+
+const intersect = (a: Box, b: Box): Box => ({
+  left: Math.max(a.left, b.left),
+  bottom: Math.max(a.bottom, b.bottom),
+  right: Math.min(a.right, b.right),
+  top: Math.min(a.top, b.top),
+})
+
+/** 仕上がりの範囲のうち、これ以上を 1 枚の画像が覆っていたら、ページ全体の画像とみなす */
+const fullPageImageRatio = 0.9
+
+/** フォームが自分自身を描くような壊れた PDF で、無限に再帰しないための上限 */
+const maxFormDepth = 16
+
+/** コンテンツストリームを変換行列をたどりながら読み、置かれた画像の外接矩形を集める。 */
+const collectImageBounds = (
+  ctx: Context,
+  stream: PDFObject | undefined,
+  resources: PDFDict | undefined,
+  initial: Matrix,
+  bounds: Box[],
+  depth = 0,
+) => {
+  const streams = lookup(ctx, stream)
+  const list =
+    streams instanceof PDFArray
+      ? streams.asArray().map((item) => lookup(ctx, item))
+      : [streams]
+  let ctm = initial
+  const stack: Matrix[] = []
+  for (const item of list) {
+    if (!(item instanceof PDFRawStream)) continue
+    const content = decodePDFRawStream(item).decode()
+    for (const { operator, operands } of tokenizeContentStream(content)) {
+      if (operator === 'q') {
+        stack.push(ctm)
+      } else if (operator === 'Q') {
+        ctm = stack.pop() ?? ctm
+      } else if (operator === 'cm') {
+        ctm = multiply(operands.slice(-6).map(toNumber) as Matrix, ctm)
+      } else if (operator === 'BI') {
+        bounds.push(imageBounds(ctm))
+      } else if (operator === 'Do') {
+        const xObjectName = operands.at(-1)
+        const xObjects = lookupDict(ctx, resources?.get(name('XObject')))
+        const xObject = lookup(
+          ctx,
+          xObjectName ? xObjects?.get(name(xObjectName.slice(1))) : undefined,
+        )
+        if (!(xObject instanceof PDFRawStream)) continue
+        const subtype = xObject.dict.get(name('Subtype'))?.toString()
+        if (subtype === '/Image') {
+          bounds.push(imageBounds(ctm))
+        } else if (subtype === '/Form' && depth < maxFormDepth) {
+          const matrix = lookup(ctx, xObject.dict.get(name('Matrix')))
+          const formMatrix =
+            matrix instanceof PDFArray
+              ? (matrix
+                  .asArray()
+                  .map((value) =>
+                    (lookup(ctx, value) as PDFNumber).asNumber(),
+                  ) as Matrix)
+              : identity
+          const formResources =
+            lookupDict(ctx, xObject.dict.get(name('Resources'))) ?? resources
+          collectImageBounds(
+            ctx,
+            xObject,
+            formResources,
+            multiply(formMatrix, ctm),
+            bounds,
+            depth + 1,
+          )
+        }
+      }
+    }
+  }
+}
+
+/**
+ * 仕上がりの範囲のほとんど（9 割以上）を 1 枚の画像が覆っているページの番号（1 始まり）を返す。
+ *
+ * Ghostscript で作り直したときに、ページが丸ごとラスタライズされていないかを確かめるために使う。
+ * 全面に写真を置いたページも当てはまるため、これだけで問題とは判断せず、
+ * 作り直す前の PDF と比べて増えたページを問題として扱う。
+ */
+export const findFullPageImagePages = async (
+  pdfBytes: Uint8Array,
+): Promise<number[]> => {
+  const doc = await PDFDocument.load(pdfBytes, { updateMetadata: false })
+  const pages: number[] = []
+  doc.getPages().forEach((page, index) => {
+    const ctx: Context = {
+      doc,
+      page: index + 1,
+      issues: [],
+      visited: new Set(),
+    }
+    // getTrimBox は、TrimBox がなければ CropBox、MediaBox の順にたどる。
+    const { x, y, width, height } = page.getTrimBox()
+    const trim: Box = {
+      left: Math.min(x, x + width),
+      bottom: Math.min(y, y + height),
+      right: Math.max(x, x + width),
+      top: Math.max(y, y + height),
+    }
+    if (area(trim) === 0) return
+    const bounds: Box[] = []
+    collectImageBounds(
+      ctx,
+      page.node.get(name('Contents')),
+      page.node.Resources(),
+      identity,
+      bounds,
+    )
+    if (
+      bounds.some(
+        (bound) =>
+          area(intersect(bound, trim)) / area(trim) >= fullPageImageRatio,
+      )
+    ) {
+      pages.push(index + 1)
+    }
+  })
+  return pages
+}
+
 const main = async () => {
-  const pdfPath = process.argv[2] ?? defaultPdfPath
+  const args = process.argv.slice(2)
+  const outlined = args.includes('--outlined')
+  const pdfPath = args.find((arg) => !arg.startsWith('--')) ?? defaultPdfPath
   if (!fs.existsSync(pdfPath)) {
     throw new Error(`PDF file "${pdfPath}" does not exist.`)
   }
-  const issues = await checkPressPdf(fs.readFileSync(pdfPath))
+  const issues = await checkPressPdf(fs.readFileSync(pdfPath), { outlined })
   if (issues.length === 0) {
     console.log(`${pdfPath}: 印刷入稿用 PDF の検査に合格しました。`)
     return

@@ -1,5 +1,6 @@
 import {
   cmyk,
+  concatTransformationMatrix,
   grayscale,
   PDFDict,
   PDFDocument,
@@ -12,7 +13,11 @@ import {
   rgb,
   StandardFonts,
 } from 'pdf-lib'
-import { checkPressPdf, tokenizeContentStream } from '../check-press-pdf.ts'
+import {
+  checkPressPdf,
+  findFullPageImagePages,
+  tokenizeContentStream,
+} from '../check-press-pdf.ts'
 
 /** 塗り足しのあるページを追加する。 */
 const addPage = (doc: PDFDocument, { bleed = true } = {}) => {
@@ -272,6 +277,136 @@ describe('checkPressPdf', () => {
     expect(await messagesOf(pdf)).toEqual([
       '透明効果（ソフトマスク付きの画像）があります',
     ])
+  })
+})
+
+describe('checkPressPdf（outlined）', () => {
+  const outlinedMessagesOf = async (pdf: Uint8Array) =>
+    (await checkPressPdf(pdf, { outlined: true })).map((issue) => issue.message)
+
+  it('文字が図形だけで描かれていれば問題なし', async () => {
+    const pdf = await createPdf((page) => {
+      page.drawSvgPath('M 0 0 L 10 0 L 10 10 Z', {
+        x: 20,
+        y: 20,
+        color: grayscale(0),
+      })
+    })
+    expect(await outlinedMessagesOf(pdf)).toEqual([])
+  })
+
+  it('フォントと文字を描く命令を検出する', async () => {
+    const pdf = await createPdf(async (page, doc) => {
+      const font = await doc.embedFont(StandardFonts.Helvetica)
+      page.drawText('A', { x: 20, y: 20, font, color: grayscale(0) })
+    })
+    const messages = await outlinedMessagesOf(pdf)
+    expect(messages).toContain(
+      'アウトライン化されていないフォントがあります（/Helvetica）',
+    )
+    expect(messages).toContain(
+      'アウトライン化されていない文字（文字を描く命令）があります',
+    )
+  })
+
+  it('指定しなければ、文字が残っていても問題にしない', async () => {
+    const pdf = await createPdf(async (page) => {
+      page.pushOperators(
+        PDFOperator.of('BT' as never),
+        PDFOperator.of('Tj' as never, [PDFString.of('A')]),
+        PDFOperator.of('ET' as never),
+      )
+    })
+    expect(await messagesOf(pdf)).toEqual([])
+    expect(await outlinedMessagesOf(pdf)).toEqual([
+      'アウトライン化されていない文字（文字を描く命令）があります',
+    ])
+  })
+})
+
+describe('findFullPageImagePages', () => {
+  /** 1x1 の画像を、変換行列で拡大して置く。 */
+  const placeImage = (
+    page: PDFPage,
+    doc: PDFDocument,
+    matrix: [number, number, number, number, number, number],
+  ) => {
+    const ref = doc.context.register(
+      doc.context.stream(new Uint8Array([128]), {
+        Type: 'XObject',
+        Subtype: 'Image',
+        Width: 1,
+        Height: 1,
+        ColorSpace: 'DeviceGray',
+        BitsPerComponent: 8,
+      }),
+    )
+    const imageName = page.node.newXObject('Im', ref)
+    page.pushOperators(
+      pushGraphicsState(),
+      concatTransformationMatrix(...matrix),
+      PDFOperator.of('Do' as never, [imageName]),
+      popGraphicsState(),
+    )
+  }
+
+  it('仕上がりの範囲を覆う画像があるページを返す', async () => {
+    const doc = await PDFDocument.create()
+    placeImage(addPage(doc), doc, [200, 0, 0, 200, 0, 0])
+    placeImage(addPage(doc), doc, [50, 0, 0, 50, 20, 20])
+    expect(await findFullPageImagePages(await doc.save())).toEqual([1])
+  })
+
+  it('仕上がりの範囲の 9 割に満たない画像は数えない', async () => {
+    const doc = await PDFDocument.create()
+    // 仕上がりの範囲（170x170）のうち、幅 150 だけを覆う。
+    placeImage(addPage(doc), doc, [150, 0, 0, 200, 10, 0])
+    expect(await findFullPageImagePages(await doc.save())).toEqual([])
+  })
+
+  it('入れ子の変換行列とフォームの Matrix をたどる', async () => {
+    const doc = await PDFDocument.create()
+    const page = addPage(doc)
+    const imageRef = doc.context.register(
+      doc.context.stream(new Uint8Array([128]), {
+        Type: 'XObject',
+        Subtype: 'Image',
+        Width: 1,
+        Height: 1,
+        ColorSpace: 'DeviceGray',
+        BitsPerComponent: 8,
+      }),
+    )
+    // フォームの中で 1x1 の画像を 100 倍し、フォームの Matrix とページの cm で 2 倍する。
+    const form = doc.context.register(
+      doc.context.stream('q 100 0 0 100 0 0 cm /Im0 Do Q', {
+        Type: 'XObject',
+        Subtype: 'Form',
+        BBox: [0, 0, 100, 100],
+        Matrix: [1, 0, 0, 1, 0, 0],
+        Resources: { XObject: { Im0: imageRef } },
+      }),
+    )
+    const formName = page.node.newXObject('Fm', form)
+    page.pushOperators(
+      pushGraphicsState(),
+      concatTransformationMatrix(2, 0, 0, 2, 0, 0),
+      PDFOperator.of('Do' as never, [formName]),
+      popGraphicsState(),
+    )
+    expect(await findFullPageImagePages(await doc.save())).toEqual([1])
+  })
+
+  it('Q で戻した変換行列を、そのあとの画像に使う', async () => {
+    const doc = await PDFDocument.create()
+    const page = addPage(doc)
+    page.pushOperators(
+      pushGraphicsState(),
+      concatTransformationMatrix(200, 0, 0, 200, 0, 0),
+      popGraphicsState(),
+    )
+    placeImage(page, doc, [10, 0, 0, 10, 20, 20])
+    expect(await findFullPageImagePages(await doc.save())).toEqual([])
   })
 })
 
