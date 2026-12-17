@@ -9,10 +9,6 @@ on:
   pull_request_target:
     types: [labeled]
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
   pull-requests: write
@@ -22,6 +18,13 @@ jobs:
     runs-on: ubuntu-latest
     if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == false) ||
         (github.event_name == 'pull_request_target' && github.event.label.name == 'Run CI')
+
+    # concurrency はジョブ単位で指定する。
+    # ワークフロー単位だと、if で skipped になる run（Run CI 以外のラベル付与など）も
+    # 同じグループに入り、実行中のビルドをキャンセルしてしまうため。
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
 
     # 環境変数を定義
     env:
