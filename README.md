@@ -76,9 +76,14 @@ yarn check:press:outline   # 検査する
 
 ## 書籍の設定
 
-書籍のタイトルの設定などは、[book/vivliostyle.config.js](book/vivliostyle.config.js) ファイルで行います。
+書籍のタイトル（`title`）と著者（`author`）は、[book/manuscripts/config/book.yml](book/manuscripts/config/book.yml) で設定します。ここで設定した値は、PDF の文書情報と、自動生成する目次・奥付で使われます。タイトルは必須です。
 
-またテンプレートの都合上、年号等が最新に設定できないため、`<!-- -->` でコメントアウトしています。必要に応じて修正してコメントアウトを外してください。
+```yaml
+title: ゆめみより '23
+author: ゆめみより製作委員会
+```
+
+判型やテーマなど、そのほかの設定は [book/vivliostyle.config.js](book/vivliostyle.config.js) で行います。
 
 ## 原稿の追加方法
 
@@ -90,9 +95,9 @@ book/manuscripts/
 │   ├── your_chapter.md
 │   └── images_your_chapter/
 ├── config/
+│   ├── book.yml       # 本のタイトル・著者と、自動生成の設定（必須）
 │   ├── articles.yml   # 記事の順番を制御するファイル（オプション）
-│   ├── entry.yml      # 本全体の構成順と目次表示を制御する設定（オプション）
-│   └── generate.yml   # 自動生成の設定（オプション）
+│   └── entry.yml      # 本全体の構成順と目次表示を制御する設定（オプション）
 ├── generated/         # 自動生成されるファイル
 │   ├── index.md
 │   ├── authors.md
@@ -152,7 +157,7 @@ profile: |
 
 - **`book/manuscripts/generated/index.md`**（目次）: 各記事の `title` を一覧化します。
 - **`book/manuscripts/generated/authors.md`**（著者紹介）: 各記事の `author` と `profile` を集約します。
-- **`book/manuscripts/generated/colophon.md`**（奥付）: 書籍設定と `generate.yml` から生成します。
+- **`book/manuscripts/generated/colophon.md`**（奥付）: `book.yml` から生成します。
 
 `yarn build` / `yarn build:press` 実行時は、自動生成ファイルを毎回再生成します。
 
@@ -206,7 +211,7 @@ yarn edit
 
 ### 著者紹介のテンプレート設定
 
-[book/manuscripts/config/generate.yml](book/manuscripts/config/generate.yml) で、著者紹介の出力フォーマットを変更できます。
+[book/manuscripts/config/book.yml](book/manuscripts/config/book.yml) で、著者紹介の出力フォーマットを変更できます。
 
 - `{author}`: 著者名
 - `{title}`: 記事タイトル（同じ著者が複数執筆している場合は読点区切り）
@@ -221,7 +226,7 @@ profile_template: |
 
 ### 目次の記事表示テンプレート
 
-[book/manuscripts/config/generate.yml](book/manuscripts/config/generate.yml) の `articles_toc` で、目次ページにおける記事の表示文字列を変更できます。
+[book/manuscripts/config/book.yml](book/manuscripts/config/book.yml) の `articles_toc` で、目次ページにおける記事の表示文字列を変更できます。
 
 - `{title}`: 記事タイトル
 - `{author}`: 著者名

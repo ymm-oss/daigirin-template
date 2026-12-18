@@ -63,7 +63,7 @@ function applyTemplate(template: string, values: Record<string, string>) {
 
 /**
  * 記事目次ラベルを生成する。
- * generate.yml の articles_toc テンプレートを適用し、空なら title を使う。
+ * book.yml の articles_toc テンプレートを適用し、空なら title を使う。
  */
 function getArticlesTocLabel(
   article: { file: string; title: string; author: string },
