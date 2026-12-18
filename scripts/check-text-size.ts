@@ -31,7 +31,7 @@ import {
  * 図が画像（PNG や JPEG）のときは、中の文字を調べられない。
  */
 
-/** これより小さい文字を警告する（pt）。本文は 7.5pt、ノンブルや脚注は 6pt 前後。 */
+/** これより小さい文字をエラーにする（pt）。本文は 7.5pt、ノンブルや脚注は 6pt 前後。 */
 export const defaultMinTextSize = 4
 
 const defaultPdfPath = 'book/output/ebook.pdf'

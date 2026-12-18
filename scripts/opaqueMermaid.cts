@@ -12,9 +12,9 @@
  *   下にある色が分からないため、白の上に重ねた色にはできない。
  * - 塗りと線の transparent は none にする。Chrome は transparent を、不透明度 0 の塗りとして PDF に書くため。
  * - フィルター（影の drop-shadow など）を外す。ぼかした影は半透明で描かれるため。
+ *   印刷では影がなくても図の意味は変わらない。
  * - shape-rendering: crispEdges を auto にする。Chrome は crispEdges の細い線を、
  *   線の太さの代わりに不透明度を下げた線として PDF に書くため（ガントチャートの目盛りなど）。
- *   印刷では影がなくても図の意味は変わらない。
  */
 
 const SVG_DATA_URI_PREFIX = 'data:image/svg+xml,'
