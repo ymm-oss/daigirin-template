@@ -24,7 +24,7 @@ const articlesDir = path.join(manuscriptsDir, 'articles')
 const generatedDir = path.join(manuscriptsDir, 'generated')
 const configDir = path.join(manuscriptsDir, 'config')
 const articlesConfigPath = path.join(configDir, 'articles.yml')
-const generateConfigPath = path.join(configDir, 'generate.yml')
+const bookConfigPath = path.join(configDir, 'book.yml')
 
 const GENERATED_INDEX_FILE = 'index.md'
 const GENERATED_AUTHORS_FILE = 'authors.md'
@@ -32,7 +32,7 @@ const GENERATED_COLOPHON_FILE = 'colophon.md'
 const GENERATE_MODE = 'force'
 
 /**
- * generate.yml を読み込む。
+ * book.yml から、目次・著者紹介・奥付の生成の設定を読み込む。
  * 設定ファイルがない、またはオブジェクト形式でない場合は空設定として扱う。
  */
 function loadGenerateConfig(configPath: string) {
@@ -45,7 +45,7 @@ function loadGenerateConfig(configPath: string) {
     parsed = YAML.parse(content)
   } catch (e) {
     throw new Error(
-      `generate.yml の YAML パースに失敗しました。ファイルの記述を確認してください。\n${e instanceof Error ? e.message : String(e)}`,
+      `${path.basename(configPath)} の YAML パースに失敗しました。ファイルの記述を確認してください。\n${e instanceof Error ? e.message : String(e)}`,
     )
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -66,10 +66,11 @@ function writeGeneratedFile(filePath: string, content: string) {
 
 if (require.main === module) {
   // 本のタイトルと著者（発行者）は book.yml から読む。
-  const { title: bookTitle, author: publisherName } = loadBookConfig()
+  const { title: bookTitle, author: publisherName } =
+    loadBookConfig(bookConfigPath)
 
   const tocItems = getTocItems()
-  const generateConfig = loadGenerateConfig(generateConfigPath)
+  const generateConfig = loadGenerateConfig(bookConfigPath)
 
   const articleFiles = getArticleFiles(articlesDir, articlesConfigPath)
   // 記事ごとに front matter を解決して、生成に必要な情報へ正規化する。

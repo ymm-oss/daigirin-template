@@ -21,9 +21,9 @@ describe('loadGenerateConfig', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true })
   })
 
-  const configPath = () => path.join(tmpDir, 'generate.yml')
+  const configPath = () => path.join(tmpDir, 'book.yml')
 
-  test('generate.yml を読み込んでオブジェクトを返す', () => {
+  test('book.yml を読み込んでオブジェクトを返す', () => {
     fs.writeFileSync(configPath(), 'articles_toc: "{title}({author})"\n')
     const result = loadGenerateConfig(configPath())
     expect(result).toEqual({ articles_toc: '{title}({author})' })
