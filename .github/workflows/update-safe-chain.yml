@@ -32,8 +32,7 @@ env:
 jobs:
   # 新しい版があるかを調べる
   find-update:
-    # 軽いジョブなので、1 vCPU のコンテナで動く ubuntu-slim で十分（15 分の上限がある）。
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-latest
     outputs:
       update: ${{ steps.find.outputs.update }}
       current: ${{ steps.find.outputs.current }}
@@ -115,8 +114,7 @@ jobs:
   # 版と SHA-256 を書き換えた PR を作る
   create-pr:
     needs: [find-update, verify]
-    # 軽いジョブなので、1 vCPU のコンテナで動く ubuntu-slim で十分（15 分の上限がある）。
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-latest
     permissions:
       contents: write
       pull-requests: write
