@@ -35,6 +35,25 @@ make cover
 
 結合後の PDF に質の問題がある場合や、表紙画像がリポジトリ管理できない場合は、手動で結合（Acrobat Pro で PDF に画像を挿入するなど）してください。
 
+### PR で作られる PDF
+
+PR を作成・更新すると、GitHub Actions が電子版と印刷入稿用の PDF を作り、PR にダウンロードのリンクと印刷入稿用 PDF の検査の結果をコメントします。
+
+- PDF の作成と検査: [build-and-attach-pdf-on-pr.yml](.github/workflows/build-and-attach-pdf-on-pr.yml)（PR の作成・更新で起動）
+- PR へのコメント: [comment-pdf-on-pr.yml](.github/workflows/comment-pdf-on-pr.yml)（PDF の作成が終わると起動）
+
+#### フォークからの PR で CI を動かす
+
+リポジトリへの書き込み権限がない人は、リポジトリをフォークして PR を作成します。フォークからの PR でも、同じように PDF が作られ、コメントされます。ただし、初めて協力する人の PR では、メンテナの承認が必要です。
+
+1. 著者: リポジトリをフォークし、原稿を追加したブランチから、このリポジトリへ PR を作成します。
+2. メンテナ: 初めて協力する人の PR では、ワークフローが承認待ちになります。PR の変更を確認してから、PR の下部に表示される「Approve and run」（または「Approve workflows to run」）を押します。特に、`scripts/`、`package.json`、`.github/`、`book/*.config.js` など、原稿以外のファイルが変わっていないかを確かめてください。PR のコードは、ワークフローの中で実行されます。
+3. PDF の作成が終わると、PR に PDF のリンクがコメントされます。
+
+一度 PR がマージされた人の PR は、承認なしでワークフローが動きます。承認が必要な範囲は、リポジトリの Settings > Actions > General の「Approval for running fork pull request workflows from contributors」で変えられます。
+
+フォークからの PR のワークフローは、読み取り専用の権限で、secrets なしで動きます。そのため、PDF の作成ではコメントできず、コメントは PR のコードを実行しない別のワークフロー（comment-pdf-on-pr.yml）が行います。
+
 ### リリース
 
 次のコマンドで印刷入稿用 PDF が作成されます。
