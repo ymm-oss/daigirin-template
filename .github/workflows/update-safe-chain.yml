@@ -1,0 +1,171 @@
+# AikidoSec/safe-chain の新しい版を月に一度調べ、新しい版があれば、検査が通ることを確かめてから更新の PR を作る。
+# safe-chain は GitHub Action や npm の依存として使っていないため、Dependabot では更新できない。
+#
+# - Dependabot の cooldown と同じく、公開から COOLDOWN_DAYS 日たった版だけを対象にする。
+# - インストーラーの SHA-256 は、GitHub が記録しているリリースファイルの digest を使う。
+# - PR を作る前に、aikidosec-safe-chain.yml を新しい版で実行し、検査が通ることを確かめる。
+#
+# GITHUB_TOKEN で作った PR では、ほかのワークフロー（PR の CI）が起動しない。
+# PR の CI も動かしたいときは、PR を閉じて開き直す。
+# PR を作るには、Settings > Actions > General > Workflow permissions で
+# 「Allow GitHub Actions to create and approve pull requests」を有効にしておく。
+
+name: Update AikidoSec Safe Chain
+
+on:
+  schedule:
+    # 毎月 1 日の 9:00（日本時間）
+    - cron: '0 0 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-safe-chain
+  cancel-in-progress: false
+
+env:
+  COOLDOWN_DAYS: 7
+  WORKFLOW_FILE: .github/workflows/aikidosec-safe-chain.yml
+
+jobs:
+  # 新しい版があるかを調べる
+  find-update:
+    runs-on: ubuntu-latest
+    outputs:
+      update: ${{ steps.find.outputs.update }}
+      current: ${{ steps.find.outputs.current }}
+      version: ${{ steps.find.outputs.version }}
+      sha256: ${{ steps.find.outputs.sha256 }}
+      branch: ${{ steps.find.outputs.branch }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Find a new version
+        id: find
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          current="$(sed -n "s/^  AIKIDO_SAFE_CHAIN_VERSION: '\(.*\)'$/\1/p" "${WORKFLOW_FILE}")"
+          if [ -z "${current}" ]; then
+            echo "::error::${WORKFLOW_FILE} から safe-chain の版を読み取れません。"
+            exit 1
+          fi
+          echo "current=${current}" >> "$GITHUB_OUTPUT"
+
+          # 公開から COOLDOWN_DAYS 日たった、プレリリースでない最新の版を探す。
+          CUTOFF="$(date -u -d "${COOLDOWN_DAYS} days ago" +%Y-%m-%dT%H:%M:%SZ)"
+          export CUTOFF
+          latest="$(gh api -X GET repos/AikidoSec/safe-chain/releases -f per_page=30 \
+            --jq '[.[] | select(.draft == false and .prerelease == false and .published_at <= $ENV.CUTOFF)] | first | .tag_name // empty')"
+          echo "いまの版: ${current}、公開から ${COOLDOWN_DAYS} 日たった最新の版: ${latest:-なし}"
+
+          if ! printf '%s' "${latest}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "対象の版が見つからないか、版の形式が想定と違うため、更新しません。"
+            echo "update=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          newest="$(printf '%s\n%s\n' "${current}" "${latest}" | sort -V | tail -n 1)"
+          if [ "${latest}" = "${current}" ] || [ "${newest}" != "${latest}" ]; then
+            echo "新しい版はありません。"
+            echo "update=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          branch="chore/update-safe-chain-${latest}"
+          if git ls-remote --exit-code --heads origin "${branch}" > /dev/null; then
+            echo "ブランチ ${branch} がすでにあるため、PR を作りません。"
+            echo "update=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          sha256="$(gh api "repos/AikidoSec/safe-chain/releases/tags/${latest}" \
+            --jq '.assets[] | select(.name == "install-safe-chain.sh") | .digest' \
+            | sed -n 's/^sha256:\([0-9a-f]\{64\}\)$/\1/p')"
+          if [ -z "${sha256}" ]; then
+            echo "::error::safe-chain ${latest} のインストーラーの SHA-256 を取得できません。"
+            exit 1
+          fi
+
+          {
+            echo "update=true"
+            echo "version=${latest}"
+            echo "sha256=${sha256}"
+            echo "branch=${branch}"
+          } >> "$GITHUB_OUTPUT"
+
+  # 新しい版の safe-chain で、検査が通ることを確かめる
+  verify:
+    needs: find-update
+    if: needs.find-update.outputs.update == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/aikidosec-safe-chain.yml
+    with:
+      safe-chain-version: ${{ needs.find-update.outputs.version }}
+      safe-chain-installer-sha256: ${{ needs.find-update.outputs.sha256 }}
+
+  # 版と SHA-256 を書き換えた PR を作る
+  create-pr:
+    needs: [find-update, verify]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Create pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CURRENT: ${{ needs.find-update.outputs.current }}
+          VERSION: ${{ needs.find-update.outputs.version }}
+          SHA256: ${{ needs.find-update.outputs.sha256 }}
+          BRANCH: ${{ needs.find-update.outputs.branch }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+
+          sed -i \
+            -e "s/^  AIKIDO_SAFE_CHAIN_VERSION: '.*'$/  AIKIDO_SAFE_CHAIN_VERSION: '${VERSION}'/" \
+            -e "s/^  AIKIDO_SAFE_CHAIN_INSTALLER_SHA256: '.*'$/  AIKIDO_SAFE_CHAIN_INSTALLER_SHA256: '${SHA256}'/" \
+            "${WORKFLOW_FILE}"
+          if git diff --quiet; then
+            echo "::error::${WORKFLOW_FILE} の版と SHA-256 を書き換えられませんでした。"
+            exit 1
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "${BRANCH}"
+          git commit -am "chore(deps): AikidoSec Safe Chain を ${VERSION} に上げる"
+          git push origin "${BRANCH}"
+
+          cat > "${RUNNER_TEMP}/body.md" <<EOF
+          AikidoSec Safe Chain を ${CURRENT} から ${VERSION} に上げます。この PR は [Update AikidoSec Safe Chain](${RUN_URL}) が作りました。
+
+          - 変更点: https://github.com/AikidoSec/safe-chain/compare/${CURRENT}...${VERSION}
+          - リリースノート: https://github.com/AikidoSec/safe-chain/releases/tag/${VERSION}
+          - インストーラーの SHA-256: \`${SHA256}\`（GitHub が記録しているリリースファイルの digest）
+
+          ## 確かめたこと
+
+          - PR を作る前に、${VERSION} の safe-chain で aikidosec-safe-chain.yml を実行し、検査が通りました（上の実行のログの verify）。
+
+          ## マージの前に
+
+          - 変更点とリリースノートを読み、safe-chain 自体に問題がないかを確かめてください。
+          - この PR は GITHUB_TOKEN で作ったため、PR の CI は自動では動きません。CI も動かしたいときは、PR を閉じて開き直してください。
+          EOF
+          # PR はデフォルトブランチに向けて作る
+          base="$(gh repo view "${GITHUB_REPOSITORY}" --json defaultBranchRef --jq .defaultBranchRef.name)"
+          gh pr create --base "${base}" --head "${BRANCH}" \
+            --title "chore(deps): AikidoSec Safe Chain を ${VERSION} に上げる" \
+            --body-file "${RUNNER_TEMP}/body.md"
