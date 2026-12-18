@@ -3,6 +3,7 @@ import {
   grayscale,
   PDFDict,
   PDFDocument,
+  PDFHexString,
   PDFName,
   PDFOperator,
   type PDFPage,
@@ -24,13 +25,25 @@ const addPage = (doc: PDFDocument, { bleed = true } = {}) => {
 }
 
 /**
- * PDF/X-1a の識別情報と出力インテントを付けて保存する。
+ * PDF/X-1a の識別情報と出力インテント、文書情報、ファイル ID を付けて保存する。
  * pdf-lib はヘッダーを %PDF-1.7 にするため、指定したバージョンに書き換える。
+ * 作成日時と更新日時は pdf-lib が付ける。
  */
 const savePdfx = async (
   doc: PDFDocument,
-  { label = true, version = '1.4' }: { label?: boolean; version?: string } = {},
+  {
+    label = true,
+    info = true,
+    version = '1.4',
+  }: { label?: boolean; info?: boolean; version?: string } = {},
 ) => {
+  if (info) {
+    doc.setTitle('テスト')
+    const infoDict = doc.context.lookup(doc.context.trailerInfo.Info, PDFDict)
+    infoDict.set(PDFName.of('Trapped'), PDFName.of('False'))
+    const id = PDFHexString.of('0123456789abcdef')
+    doc.context.trailerInfo.ID = doc.context.obj([id, id])
+  }
   if (label) {
     const info = doc.context.lookup(doc.context.trailerInfo.Info, PDFDict)
     info.set(PDFName.of('GTS_PDFXVersion'), PDFString.of('PDF/X-1a:2003'))
@@ -227,6 +240,45 @@ describe('checkPressPdf', () => {
         page: 0,
         message: 'PDF/X の出力インテント（ICC プロファイル）がありません',
       },
+    ])
+  })
+
+  it('文書情報とファイル ID がないことを、文書全体の問題として検出する', async () => {
+    const doc = await PDFDocument.create()
+    addPage(doc)
+    expect(await checkPressPdf(await savePdfx(doc, { info: false }))).toEqual([
+      { page: 0, message: '文書のタイトル（Title）がありません' },
+      {
+        page: 0,
+        message:
+          'トラッピングの有無（Trapped）が True か False になっていません（undefined）',
+      },
+      { page: 0, message: 'ファイル ID（ID）がありません' },
+    ])
+  })
+
+  it('作成日時と更新日時がないこと、Trapped が Unknown であることを検出する', async () => {
+    const doc = await PDFDocument.create()
+    addPage(doc)
+    const bytes = await savePdfx(doc)
+    const saved = await PDFDocument.load(bytes, { updateMetadata: false })
+    const info = saved.context.lookup(saved.context.trailerInfo.Info, PDFDict)
+    info.delete(PDFName.of('CreationDate'))
+    info.delete(PDFName.of('ModDate'))
+    info.set(PDFName.of('Trapped'), PDFName.of('Unknown'))
+    expect(await messagesOf(await savePdfx(saved, { info: false }))).toEqual([
+      '文書の作成日時（CreationDate）がありません',
+      '文書の更新日時（ModDate）がありません',
+      'トラッピングの有無（Trapped）が True か False になっていません（/Unknown）',
+    ])
+  })
+
+  it('暗号化された PDF を検出する', async () => {
+    const doc = await PDFDocument.create()
+    addPage(doc)
+    doc.context.trailerInfo.Encrypt = doc.context.obj({ Filter: 'Standard' })
+    expect(await messagesOf(await savePdfx(doc))).toEqual([
+      'PDF が暗号化されています',
     ])
   })
 
