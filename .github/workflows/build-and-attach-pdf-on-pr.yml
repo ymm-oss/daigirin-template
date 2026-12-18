@@ -66,7 +66,7 @@ jobs:
           fi
 
       # アーティファクトとして電子版 PDF をアップロードする
-      # アーティファクトの名前（ebook.pdf、press.pdf）と「Check press PDF」の手順の名前は、
+      # アーティファクトの名前（ebook.pdf、press.pdf）と「Check press PDF」「Check text size」の手順の名前は、
       # comment-pdf-on-pr.yml がコメントを作るときに参照するため、変えるときは両方を直す。
       - name: Upload PDF as artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -99,3 +99,10 @@ jobs:
           path: "${{ env.PRESS_PDF_PATH }}"
           if-no-files-found: ignore
           archive: false
+
+      # 1 ページより高い図は、テーマの CSS でページの高さまで縮めて表示される。
+      # 縮めすぎて図の中の文字が読めなくなった（4pt 未満）電子版 PDF は本として致命的なため、エラーにする。
+      # レビューで PDF を確かめられるように、PDF をアップロードしたあとの最後の手順にしている。
+      - name: Check text size
+        if: ${{ !cancelled() }}
+        run: yarn check:text-size "${PDF_PATH}"

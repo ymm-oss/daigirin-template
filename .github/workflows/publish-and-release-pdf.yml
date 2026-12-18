@@ -66,6 +66,10 @@ jobs:
             echo "ワーニング: 電子版 PDF の表紙付けがされていません。"
           fi
       
+      # 縮めすぎて図の中の文字が読めない電子版 PDF をリリースに添付しないよう、失敗したらリリースを作らない。
+      - name: Check text size
+        run: yarn check:text-size "${EBOOK_PDF_PATH}"
+
       # vivliostyle-cli コンテナ（UID 1000）が book/ に書き込めるようにする
       - name: Fix workspace ownership for vivliostyle container
         run: sudo chown -R 1000:1000 ${{ github.workspace }}/book

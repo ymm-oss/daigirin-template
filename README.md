@@ -41,6 +41,7 @@ PR を作成・更新すると、GitHub Actions が電子版と印刷入稿用�
 
 - PDF の作成と検査: [build-and-attach-pdf-on-pr.yml](.github/workflows/build-and-attach-pdf-on-pr.yml)（PR の作成・更新で起動）
 - PR へのコメント: [comment-pdf-on-pr.yml](.github/workflows/comment-pdf-on-pr.yml)（PDF の作成が終わると起動）
+- 電子版 PDF に、縮めすぎて読めない図の文字（4pt 未満）があれば、CI を失敗させます（「図の大きさ」を参照）。
 
 #### フォークからの PR で CI を動かす
 
@@ -154,6 +155,37 @@ profile: |
   1 行目の自己紹介文です。
   2 行目の自己紹介文です。
 ```
+
+### Mermaid の図
+
+コードブロックの言語に `mermaid` を指定すると、[Mermaid](https://mermaid.js.org/) の記法で書いた図を、画像にして載せられます。書き方の例は [sample0.md](book/manuscripts/articles/sample0.md) を参照してください。
+
+````markdown
+```mermaid
+flowchart TD
+  A[原稿を書く] --> B[PDF を作る]
+```
+````
+
+- 図は、ビルドのときにブラウザ（Chrome）で描きます（[rehype-mermaid](https://github.com/remcohaszing/rehype-mermaid)）。ブラウザは、次の順に探します（[scripts/getMermaidBrowser.cts](scripts/getMermaidBrowser.cts)）。
+  1. 環境変数 `MERMAID_BROWSER_PATH` に書いた実行ファイル
+  2. Vivliostyle CLI が PDF を作るために入れた Chrome（Docker のイメージに入っているもの、またはローカルのキャッシュ）
+  3. OS に入っている Google Chrome や Chromium
+- どれも見つからないとビルドに失敗します。その場合は、`yarn playwright install chromium-headless-shell` で Playwright のブラウザを入れてください。
+
+### 図の大きさ
+
+Vivliostyle は、1 ページより高い図を、ページからはみ出た部分を切り捨てて表示します。図が途中で切れないように、このテンプレートでは、1 ページより高い図をページの高さまで縮めて表示します（[styles.css](book/theme/theme-custom/themes/styles.css)）。
+
+縮めすぎると、図の中の文字が小さくなり読めなくなります。読めない図は本として致命的なため、`yarn check:text-size` で電子版 PDF の中の 4pt より小さい文字を探し、見つかったらエラーにします。PR とリリースの CI でも確かめ、見つかったら CI を失敗させます（リリースは作られません）。
+
+エラーになったら、次のいずれかの方法で、図を 1 ページに収まる大きさにしてください。
+
+- 図を分割する（1 つの図に載せる要素を減らし、複数の図に分ける）
+- 図を再構成する（Mermaid なら `flowchart TD` と `flowchart LR` を切り替えて向きを変える、要素の並べ方を見直す）
+- Mermaid ではなく、他のツールで作った一般の画像（PNG、JPEG、SVG）にして、ページに収まる大きさで描く
+
+図が画像（PNG や JPEG）のときは、中の文字を調べられないため、PDF を見て確かめてください。
 
 ### 記事の順番の制御
 
@@ -336,6 +368,7 @@ Node.js 24 以降では、scripts 配下の TypeScript ファイルも Node の�
 - `yarn build` : pdf を生成（`make pdf` 相当）
 - `yarn build:press` : プレス版の pdf を生成（`make pdf_press` 相当）
 - `yarn check:press` : プレス版の pdf がモノクロ印刷の入稿に使えるかを検査する
+- `yarn check:text-size` : 電子版 pdf に、縮めすぎて読めない図の文字（4pt 未満）がないかを確かめる
 - `yarn cover` : 電子版 pdf と表紙画像を結合する（`make cover` 相当）
 - `yarn open` : pdf を開く（`make open` 相当）
 - `yarn clean` : 生成ファイルをすべて削除（`make clean` 相当）

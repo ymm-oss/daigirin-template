@@ -1,5 +1,13 @@
 const { getBookEntries } = require('../scripts/getArticleEntries.cts')
 const { getTitle, getAuthor } = require('../scripts/getBookConfig.cts')
+const { getMermaidBrowserPath } = require('../scripts/getMermaidBrowser.cts')
+const { rehypeOpaqueMermaid } = require('../scripts/opaqueMermaid.cts')
+// rehype-mermaid と @vivliostyle/vfm は ESM 専用だが、Node.js 22.12 以降は
+// トップレベルの await がない ESM を require できる。
+const { VFM } = require('@vivliostyle/vfm')
+const rehypeMermaid = require('rehype-mermaid').default
+
+const mermaidBrowserPath = getMermaidBrowserPath()
 
 module.exports = {
   // 本のタイトルと著者は manuscripts/config/book.yml で設定する。
@@ -16,6 +24,22 @@ module.exports = {
   ],
   entry: getBookEntries(),
   entryContext: './manuscripts',
+  // コードブロック（```mermaid）の Mermaid の図を、SVG の画像（<img>）にして埋め込む。
+  // inline-svg にしないのは、図の中の id や CSS が本文やほかの図とぶつからないようにするため。
+  documentProcessor: (options, metadata) =>
+    VFM(options, metadata)
+      .use(rehypeMermaid, {
+        strategy: 'img-svg',
+        // ガントチャートは、ほかの図と違ってブラウザの画面の幅いっぱいに描かれ、
+        // 本文の幅に縮めると文字が読めないほど小さくなる。そのため、本文の幅（A5 で
+        // 左右の余白が 18mm のとき約 112mm = 約 420px）に合わせて描く。
+        mermaidConfig: { gantt: { useWidth: 420 } },
+        launchOptions: mermaidBrowserPath
+          ? { executablePath: mermaidBrowserPath }
+          : undefined,
+      })
+      // 印刷入稿用 PDF（PDF/X-1a）は透明効果を使えないため、図の半透明を不透明にする。
+      .use(rehypeOpaqueMermaid),
   output: ['output/ebook.pdf'],
   workspaceDir: '.vivliostyle',
   toc: false,
