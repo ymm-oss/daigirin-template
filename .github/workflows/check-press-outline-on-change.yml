@@ -58,3 +58,9 @@ jobs:
       # 通常の印刷入稿用 PDF の検査に加えて、文字がアウトライン化されていることを確かめる
       - name: Check outlined press PDF
         run: yarn check:press:outline
+
+      # Ghostscript がファイルを開けずに失敗したときの手がかりとして、AppArmor による拒否を表示する。
+      # ランナーの Ubuntu が上がると、Ghostscript が書き込める場所が変わることがあるため。
+      - name: Show AppArmor denials on failure
+        if: ${{ failure() }}
+        run: sudo journalctl -k --no-pager | grep -i apparmor | tail -n 50 || true

@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import * as fs from 'node:fs'
+import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -186,8 +187,13 @@ export const outlinePressPdf = async (
     throw new Error('入力と出力に同じパスは指定できません。')
   }
   const sourceBytes = fs.readFileSync(inputPath)
-  // Ghostscript は入力を読みながら出力を書くため、一時ファイルに書いてからラベルを付け直す。
-  const temporaryPath = `${outputPath}.gs.tmp`
+  // Ghostscript の出力は、ラベルを付け直す前の一時ファイルとして OS の一時ディレクトリに書く。
+  // 出力先の隣に書かないのは、Ubuntu 26.04 の Ghostscript が、ホームディレクトリの下
+  // （GitHub Actions の作業ディレクトリ /home/runner/work を含む）にファイルを作れなかったため。
+  const temporaryDir = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'outline-press-pdf-'),
+  )
+  const temporaryPath = path.join(temporaryDir, 'outlined.pdf')
   try {
     ghostscript(inputPath, temporaryPath)
     const outlinedBytes = fs.readFileSync(temporaryPath)
@@ -202,7 +208,7 @@ export const outlinePressPdf = async (
       await restorePdfxLabel(sourceBytes, outlinedBytes),
     )
   } finally {
-    fs.rmSync(temporaryPath, { force: true })
+    fs.rmSync(temporaryDir, { recursive: true, force: true })
   }
 }
 

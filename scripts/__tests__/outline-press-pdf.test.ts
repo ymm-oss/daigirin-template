@@ -296,7 +296,11 @@ describe('outlinePressPdf', () => {
     fs.writeFileSync(input, await createSource())
     const ghostscript = vi.fn(fakeGhostscript(await createOutlined()))
     await outlinePressPdf(input, output, ghostscript)
-    expect(ghostscript).toHaveBeenCalledWith(input, `${output}.gs.tmp`)
+    const temporaryPath = ghostscript.mock.calls[0][1]
+    expect(ghostscript.mock.calls[0][0]).toBe(input)
+    // Ghostscript の出力は OS の一時ディレクトリに書き、終わったら消す。
+    expect(temporaryPath.startsWith(os.tmpdir())).toBe(true)
+    expect(fs.existsSync(path.dirname(temporaryPath))).toBe(false)
     expect(
       await checkPressPdf(fs.readFileSync(output), { outlined: true }),
     ).toEqual([])
@@ -306,15 +310,18 @@ describe('outlinePressPdf', () => {
     ])
   })
 
-  it('ページ全体が画像になったらエラーにし、出力を書かない', async () => {
+  it('ページ全体が画像になったらエラーにし、出力も一時ファイルも残さない', async () => {
     fs.writeFileSync(input, await createSource())
-    const ghostscript = fakeGhostscript(
-      await createOutlined({ fullPageImage: true }),
+    const ghostscript = vi.fn(
+      fakeGhostscript(await createOutlined({ fullPageImage: true })),
     )
     await expect(outlinePressPdf(input, output, ghostscript)).rejects.toThrow(
       'ページ全体を画像にしました（1 ページ）',
     )
     expect(fs.readdirSync(dir)).toEqual(['press.pdf'])
+    expect(fs.existsSync(path.dirname(ghostscript.mock.calls[0][1]))).toBe(
+      false,
+    )
   })
 
   it('入力の PDF がなければエラーにする', async () => {
