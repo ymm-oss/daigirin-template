@@ -39,6 +39,11 @@ jobs:
         with:
           node-version-file: '.node-version'
 
+      # Yarn Switch で Yarn をインストールする。Yarn は package.json の packageManager の版を使う。
+      # yarnpkg/setup-action にはタグがないため、Yarn のドキュメントが示すコミットに固定する。
+      - name: Setup Yarn
+        uses: yarnpkg/setup-action@c9778d0717d1b46cf29f06ae5ae5ad41c1bb1c1a # main
+
       # ubuntu-latest（Ubuntu 24.04）のランナーには Ghostscript が入っていないため、apt で入れる。
       # Vivliostyle CLI の Docker イメージ（make pdf_press_outline）を使わないのは、
       # イメージの取得とボリュームの権限の調整を省いて、ほかの PR の CI と同じく yarn で作るため。
@@ -51,7 +56,6 @@ jobs:
       # 文字をアウトライン化した印刷入稿用 PDF を作る
       - name: Build outlined press PDF
         run: |
-          corepack enable
           yarn install --immutable
           yarn build:press:outline
 

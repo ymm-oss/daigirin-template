@@ -56,6 +56,12 @@ jobs:
         with:
           node-version-file: '.node-version'
 
+      # Yarn Switch で Yarn をインストールする。Yarn は package.json の packageManager の版を使う。
+      # yarnpkg/setup-action にはタグがないため、Yarn のドキュメントが示すコミットに固定する。
+      - name: Setup Yarn
+        if: steps.changes.outputs.yarn == 'true'
+        uses: yarnpkg/setup-action@c9778d0717d1b46cf29f06ae5ae5ad41c1bb1c1a # main
+
       # AikidoSec Safe Chain をセットアップ
       - name: Install safe-chain
         run: |
@@ -72,7 +78,6 @@ jobs:
       - name: Install dependencies (yarn immutable)
         if: steps.changes.outputs.yarn == 'true'
         run: |
-          corepack enable || true
           yarn install --immutable
 
       # AikidoSec Safe Chain を実行 (pnpm)

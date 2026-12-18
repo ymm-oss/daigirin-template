@@ -34,6 +34,10 @@ VIVLIOSTYLE_CLI = $(DOCKER) run \
 	-w /local/book \
 	$(VIVLIOSTYLE_CLI_IMAGE_NAME):$(VIVLIOSTYLE_CLI_IMAGE_TAG) \
 
+# Yarn は、.yarnrc.yml の yarnPath にあるリポジトリ内のリリースを node で直接実行する。
+# コンテナに Corepack や Yarn Switch を入れずに、package.json の packageManager と同じ版を使うため。
+YARN_RELEASE := $(shell sed -n 's/^yarnPath: *//p' $(MAKEFILE_DIR)/.yarnrc.yml)
+
 NODE_RUN = $(DOCKER) run \
 	--rm \
 	-v $(MAKEFILE_DIR):/local \
@@ -64,7 +68,7 @@ lint:
 .PHONY: install_node_modules
 ## node_modules が無ければインストール
 install_node_modules:
-	$(NODE_RUN) sh -lc 'corepack enable yarn && [ -d node_modules ] && [ "$$(ls -A node_modules 2>/dev/null)" ] || yarn install --immutable'
+	$(NODE_RUN) sh -lc '[ -d node_modules ] && [ "$$(ls -A node_modules 2>/dev/null)" ] || node $(YARN_RELEASE) install --immutable'
 
 .PHONY: generate
 ## 原稿の自動生成（index.md, authors.md, colophon.md）

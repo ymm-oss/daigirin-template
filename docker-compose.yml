@@ -8,4 +8,5 @@ services:
       - .:/workspaces/daigirin-template
       - /workspaces/daigirin-template/node_modules
     working_dir: /workspaces/daigirin-template
-    command: corepack enable yarn && yarn lint
+    # Yarn は、.yarnrc.yml の yarnPath にあるリポジトリ内のリリースを node で直接実行する。
+    command: ["sh", "-c", "node \"$$(sed -n 's/^yarnPath: *//p' .yarnrc.yml)\" lint"]
