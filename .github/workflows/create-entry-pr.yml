@@ -25,7 +25,8 @@ permissions:
 
 jobs:
   create-entry-pr:
-    runs-on: ubuntu-latest
+    # 軽いジョブなので、1 vCPU のコンテナで動く ubuntu-slim で十分（15 分の上限がある）。
+    runs-on: ubuntu-slim
 
     steps:
       # スクリプトのみをチェックアウト

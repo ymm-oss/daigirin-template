@@ -26,6 +26,8 @@ concurrency:
 
 jobs:
   check-press-outline:
+    # Vivliostyle がブラウザ（Chromium）で PDF を作るため、ubuntu-slim ではなく ubuntu-latest で動かす。
+    # ubuntu-slim のコンテナにはブラウザが必要とするライブラリがなく、1 vCPU で 15 分の上限もあるため。
     runs-on: ubuntu-latest
 
     steps:

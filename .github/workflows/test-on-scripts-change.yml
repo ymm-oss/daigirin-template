@@ -11,13 +11,16 @@ on:
       - 'scripts/**'
       - 'package.json'
       - 'yarn.lock'
+      # このワークフロー自体を変更したときも動かして確かめる
+      - '.github/workflows/test-on-scripts-change.yml'
 
 permissions:
   contents: read
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # 軽いジョブなので、1 vCPU のコンテナで動く ubuntu-slim で十分（15 分の上限がある）。
+    runs-on: ubuntu-slim
 
     steps:
       # リポジトリをチェックアウト
