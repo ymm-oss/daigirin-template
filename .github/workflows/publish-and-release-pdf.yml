@@ -71,6 +71,11 @@ jobs:
             echo "エラー: 印刷入稿用 PDF の生成に失敗しました。"
             exit 1
           fi
+
+      # 印刷入稿用 PDF が PDF/X-1a のモノクロ印刷に使えるかを検査する。
+      # 問題のある PDF をリリースに添付しないよう、失敗したらリリースを作らない。
+      - name: Check press PDF
+        run: yarn check:press "${PRESS_PDF_PATH}"
       
       # リリース作成のために所有権を runner に戻す
       - name: Restore workspace ownership
