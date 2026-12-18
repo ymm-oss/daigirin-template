@@ -1,0 +1,91 @@
+# build-and-attach-pdf-on-pr.yml が完了したら、作成した PDF のリンクと印刷入稿用 PDF の検査の結果を PR にコメントする。
+#
+# フォークからの PR では、build-and-attach-pdf-on-pr.yml のトークンが読み取り専用でコメントできないため、
+# コメントだけをこのワークフローに分けている。workflow_run はベースリポジトリの権限で動くため、
+# PR のコードはチェックアウトも実行もしない。ビルドの結果は、アーティファクトやジョブの情報を
+# GitHub の API から読み取るだけにし、PR 側が作ったファイルの中身は信用しない。
+#
+# workflow_run のワークフローは、デフォルトブランチにあるファイルが使われる。
+# このファイルの変更は、main にマージされてから有効になる。
+
+name: Comment PDF on Pull-Request
+
+on:
+  workflow_run:
+    workflows: ["Build and Attach PDF on Pull-Request"]
+    types: [completed]
+
+permissions:
+  actions: read
+  pull-requests: write
+
+jobs:
+  comment-pdf-on-pr:
+    runs-on: ubuntu-latest
+    # PR のビルドが成功または失敗したときだけコメントする（キャンセルやスキップは除く）。
+    # Dependabot の PR にもコメントする。Dependabot が起動したワークフローで GITHUB_TOKEN が
+    # 読み取り専用になるのは pull_request などのイベントで、workflow_run は含まれないため。
+    # もしコメントに失敗しても、workflow_run の結果は PR のチェックに出ないため、マージは妨げない。
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure')
+
+    steps:
+      - name: Create PR Comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+
+          # PR の番号を、ビルドしたコミットのリポジトリ・ブランチ・SHA から求める。
+          # フォークからの PR では github.event.workflow_run.pull_requests が空になるため。
+          pr_number="$(gh api -X GET "repos/${REPO}/pulls" \
+            -f state=open -f head="${HEAD_OWNER}:${HEAD_BRANCH}" -f per_page=100 \
+            --jq '[.[] | select(.head.sha == $ENV.HEAD_SHA) | .number] | first // empty')"
+          if [ -z "${pr_number}" ]; then
+            echo "ビルドしたコミット ${HEAD_SHA} に対応する開いている PR が見つからないため、コメントしません。"
+            exit 0
+          fi
+
+          # アーティファクトの ID は、build-and-attach-pdf-on-pr.yml がアップロードした名前で探す。
+          artifact_id() {
+            gh api "repos/${REPO}/actions/runs/${RUN_ID}/artifacts" \
+              --jq ".artifacts[] | select(.name == \"$1\") | .id" | head -n 1
+          }
+          ebook_id="$(artifact_id ebook.pdf)"
+          press_id="$(artifact_id press.pdf)"
+          if [ -z "${ebook_id}" ]; then
+            echo "電子版 PDF のアーティファクトがないため、コメントしません。"
+            exit 0
+          fi
+
+          # 印刷入稿用 PDF の検査の結果は、build-and-attach-pdf-on-pr.yml の「Check press PDF」の手順の結論から読む。
+          check_conclusion="$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/jobs" \
+            --jq '[.jobs[].steps[]? | select(.name == "Check press PDF") | .conclusion] | first // empty')"
+
+          artifacts_url="https://github.com/${REPO}/actions/runs/${RUN_ID}/artifacts"
+          if [ -n "${press_id}" ]; then
+            press_line=":printer: 印刷入稿用の [PDF](${artifacts_url}/${press_id})"
+          else
+            press_line=":printer: 印刷入稿用 PDF の作成に失敗しました"
+          fi
+          # 全角の括弧に続くと :white_check_mark: のようなショートコードが絵文字にならないため、絵文字の文字を直接書く。
+          if [ "${check_conclusion}" = "success" ]; then
+            press_check="✅ 検査に合格しました"
+          else
+            press_check="❌ 検査に合格していません。ワークフローのログを確認してください"
+          fi
+
+          {
+            echo "PDF が作成されました。"
+            echo
+            echo "- :page_facing_up: 電子版の [PDF](${artifacts_url}/${ebook_id})"
+            echo "- ${press_line}（${press_check}）"
+          } > "${RUNNER_TEMP}/comment.md"
+
+          gh pr comment "${pr_number}" --repo "${REPO}" --body-file "${RUNNER_TEMP}/comment.md"

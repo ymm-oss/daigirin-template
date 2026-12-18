@@ -1,30 +1,28 @@
-# PR を作成したら、電子版と印刷入稿用の PDF を作成して、その PDF を PR に添付する。
+# PR を作成したら、電子版と印刷入稿用の PDF を作成して、アーティファクトとしてアップロードする。
 # 印刷入稿用 PDF は、PDF/X-1a のモノクロ印刷に使えるかも検査する（scripts/check-press-pdf.ts）。
-# 2 つの PDF を 1 つのジョブで作るのは、依存のインストールを 1 回で済ませ、PR へのコメントを 1 つにまとめるため。
+# 2 つの PDF を 1 つのジョブで作るのは、依存のインストールを 1 回で済ませるため。
+#
+# PR へのコメントは、このワークフローの完了をきっかけに動く comment-pdf-on-pr.yml が行う。
+# フォークからの PR でも、このワークフローは読み取り専用のトークンで、secrets なしで動くため、
+# PR のコードを実行しても安全に PDF を作れる。一方でコメントには書き込みの権限が必要なため、
+# PR のコードを実行しない別のワークフロー（workflow_run）に分けている。
+# pull_request_target でフォークのコードを実行する形は、pwn request の危険があるため使わない。
 
 name: Build and Attach PDF on Pull-Request
 
 on:
   pull_request:
     types: [opened, synchronize, reopened]
-  pull_request_target:
-    types: [labeled]
 
 permissions:
   contents: read
-  pull-requests: write
 
 jobs:
   build-and-attach-pdf-on-pr:
     runs-on: ubuntu-latest
-    if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == false) ||
-        (github.event_name == 'pull_request_target' && github.event.label.name == 'Run CI')
 
-    # concurrency はジョブ単位で指定する。
-    # ワークフロー単位だと、if で skipped になる run（Run CI 以外のラベル付与など）も
-    # 同じグループに入り、実行中のビルドをキャンセルしてしまうため。
     concurrency:
-      group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+      group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
       cancel-in-progress: true
 
     # 環境変数を定義
@@ -38,7 +36,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
 
       # Node.js をセットアップ
       - name: Setup Node.js
@@ -66,6 +64,8 @@ jobs:
           fi
 
       # アーティファクトとして電子版 PDF をアップロードする
+      # アーティファクトの名前（ebook.pdf、press.pdf）と「Check press PDF」の手順の名前は、
+      # comment-pdf-on-pr.yml がコメントを作るときに参照するため、変えるときは両方を直す。
       - name: Upload PDF as artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: artifact-upload-step
@@ -97,24 +97,3 @@ jobs:
           path: "${{ env.PRESS_PDF_PATH }}"
           if-no-files-found: ignore
           archive: false
-
-      # PR に電子版と印刷入稿用の PDF のリンク、印刷入稿用 PDF の検査の結果をまとめてコメントする。
-      # 印刷入稿用 PDF の作成や検査に失敗しても、電子版のリンクは残すためにコメントする（ジョブは失敗のまま）。
-      # Dependabot の PR では GITHUB_TOKEN が読み取り専用でコメントできないため、失敗させずにコメントを省く。
-      - name: Create PR Comment
-        if: ${{ !cancelled() && steps.artifact-upload-step.outputs.artifact-id != '' && github.actor != 'dependabot[bot]' }}
-        uses: peter-evans/create-or-update-comment@e8674b075228eee787fea43ef493e45ece1004c9 # v5.0.0
-        env:
-          ARTIFACT_URL: "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts/${{ steps.artifact-upload-step.outputs.artifact-id }}"
-          PRESS_LINE: "${{ steps.press-upload-step.outputs.artifact-id != '' && format(':printer: 印刷入稿用の [PDF](https://github.com/{0}/actions/runs/{1}/artifacts/{2})', github.repository, github.run_id, steps.press-upload-step.outputs.artifact-id) || ':printer: 印刷入稿用 PDF の作成に失敗しました' }}"
-          # 全角の括弧に続くと :white_check_mark: のようなショートコードが絵文字にならないため、絵文字の文字を直接書く。
-          PRESS_CHECK: "${{ steps.check-press.outcome == 'success' && '✅ 検査に合格しました' || '❌ 検査に合格していません。ワークフローのログを確認してください' }}"
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          repository: ${{ github.repository }}
-          issue-number: ${{ github.event.pull_request.number }}
-          body: |
-            PDF が作成されました。
-
-            - :page_facing_up: 電子版の [PDF](${{ env.ARTIFACT_URL }})
-            - ${{ env.PRESS_LINE }}（${{ env.PRESS_CHECK }}）
