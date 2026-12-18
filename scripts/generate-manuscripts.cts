@@ -9,6 +9,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const YAML = require('yaml')
 const { getArticleFiles, getTocItems } = require('./getArticleEntries.cts')
+const { loadBookConfig } = require('./getBookConfig.cts')
 const {
   parseFrontMatter,
   resolveArticleTitle,
@@ -25,7 +26,6 @@ const configDir = path.join(manuscriptsDir, 'config')
 const articlesConfigPath = path.join(configDir, 'articles.yml')
 const generateConfigPath = path.join(configDir, 'generate.yml')
 
-const DEFAULT_BOOK_TITLE = 'ゆめみより'
 const GENERATED_INDEX_FILE = 'index.md'
 const GENERATED_AUTHORS_FILE = 'authors.md'
 const GENERATED_COLOPHON_FILE = 'colophon.md'
@@ -65,16 +65,8 @@ function writeGeneratedFile(filePath: string, content: string) {
 }
 
 if (require.main === module) {
-  const vivliostyleConfig = require('../book/vivliostyle.config.js')
-  // config 側が空文字を返しても既定値へフォールバックする。
-  const bookTitle =
-    typeof vivliostyleConfig.title === 'string'
-      ? vivliostyleConfig.title.trim() || DEFAULT_BOOK_TITLE
-      : DEFAULT_BOOK_TITLE
-  const publisherName =
-    typeof vivliostyleConfig.author === 'string'
-      ? vivliostyleConfig.author.trim()
-      : ''
+  // 本のタイトルと著者（発行者）は book.yml から読む。
+  const { title: bookTitle, author: publisherName } = loadBookConfig()
 
   const tocItems = getTocItems()
   const generateConfig = loadGenerateConfig(generateConfigPath)

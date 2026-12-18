@@ -13,7 +13,7 @@ articles_toc: |
   {title} | {author}
 
 # 奥付（colophon.md）の設定
-# title と著作権の発行名は vivliostyle.config.js から自動取得されます。
+# 見出しの title と著作権表示の発行名は book.yml の title と author を使います。
 
 # 版の履歴（自由文・複数行可）
 # 例:

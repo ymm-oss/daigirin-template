@@ -1,8 +1,10 @@
 const { getBookEntries } = require('../scripts/getArticleEntries.cts')
+const { getTitle, getAuthor } = require('../scripts/getBookConfig.cts')
 
 module.exports = {
-  title: 'ゆめみより ' /*\'23'*/,
-  author: 'ゆめみより製作委員会',
+  // 本のタイトルと著者は manuscripts/config/book.yml で設定する。
+  title: getTitle(),
+  author: getAuthor(),
   language: 'ja',
   size: 'A5',
   theme: [
