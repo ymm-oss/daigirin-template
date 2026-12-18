@@ -21,7 +21,8 @@ permissions:
 
 jobs:
   comment-pdf-on-pr:
-    runs-on: ubuntu-latest
+    # 軽いジョブなので、1 vCPU のコンテナで動く ubuntu-slim で十分（15 分の上限がある）。
+    runs-on: ubuntu-slim
     # PR のビルドが成功または失敗したときだけコメントする（キャンセルやスキップは除く）。
     # Dependabot の PR にもコメントする。Dependabot が起動したワークフローで GITHUB_TOKEN が
     # 読み取り専用になるのは pull_request などのイベントで、workflow_run は含まれないため。

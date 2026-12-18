@@ -45,8 +45,8 @@ permissions:
 
 jobs:
   check-npm-packages-by-aikidosec-safe-chain:
-    # 2025/12/18 時点では runner を ubuntu-slim にすると、AikidoSec/safe-chain が動作しない
-    runs-on: ubuntu-latest
+    # 2025/12/18 時点では ubuntu-slim で AikidoSec/safe-chain が動作しなかったが、2026/12 に試し直して動くことを確かめた。
+    runs-on: ubuntu-slim
     timeout-minutes: 15
 
     concurrency:
