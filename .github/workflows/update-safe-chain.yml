@@ -2,7 +2,11 @@
 # safe-chain は GitHub Action や npm の依存として使っていないため、Dependabot では更新できない。
 #
 # - Dependabot の cooldown と同じく、公開から COOLDOWN_DAYS 日たった版だけを対象にする。
-# - インストーラーの SHA-256 は、GitHub が記録しているリリースファイルの digest を使う。
+# - 版と公開日時は、npm のレジストリ（@aikidosec/safe-chain）から読む。
+#   AikidoSec の組織は IP の許可リストを使っていて、GITHUB_TOKEN で GitHub の API から
+#   safe-chain のリリースを読むと 403 になるため。
+# - インストーラーの SHA-256 は、検査のワークフローと同じリリースのダウンロードの URL から
+#   インストーラーを取得して計算する。
 # - PR を作る前に、aikidosec-safe-chain.yml を新しい版で実行し、検査が通ることを確かめる。
 #
 # GITHUB_TOKEN で作った PR では、ほかのワークフロー（PR の CI）が起動しない。
@@ -47,8 +51,6 @@ jobs:
 
       - name: Find a new version
         id: find
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
 
@@ -59,11 +61,12 @@ jobs:
           fi
           echo "current=${current}" >> "$GITHUB_OUTPUT"
 
-          # 公開から COOLDOWN_DAYS 日たった、プレリリースでない最新の版を探す。
+          # 公開から COOLDOWN_DAYS 日たった、プレリリースでない最新の版を、npm のレジストリから探す。
           CUTOFF="$(date -u -d "${COOLDOWN_DAYS} days ago" +%Y-%m-%dT%H:%M:%SZ)"
           export CUTOFF
-          latest="$(gh api -X GET repos/AikidoSec/safe-chain/releases -f per_page=30 \
-            --jq '[.[] | select(.draft == false and .prerelease == false and .published_at <= $ENV.CUTOFF)] | first | .tag_name // empty')"
+          latest="$(npm view @aikidosec/safe-chain time --json \
+            | jq -r 'to_entries[] | select((.key | test("^[0-9]+\\.[0-9]+\\.[0-9]+$")) and .value <= $ENV.CUTOFF) | .key' \
+            | sort -V | tail -n 1)"
           echo "いまの版: ${current}、公開から ${COOLDOWN_DAYS} 日たった最新の版: ${latest:-なし}"
 
           if ! printf '%s' "${latest}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
@@ -85,13 +88,14 @@ jobs:
             exit 0
           fi
 
-          sha256="$(gh api "repos/AikidoSec/safe-chain/releases/tags/${latest}" \
-            --jq '.assets[] | select(.name == "install-safe-chain.sh") | .digest' \
-            | sed -n 's/^sha256:\([0-9a-f]\{64\}\)$/\1/p')"
-          if [ -z "${sha256}" ]; then
-            echo "::error::safe-chain ${latest} のインストーラーの SHA-256 を取得できません。"
+          # 検査のワークフロー（aikidosec-safe-chain.yml）と同じ URL からインストーラーを取得し、SHA-256 を計算する。
+          installer="${RUNNER_TEMP}/install-safe-chain.sh"
+          if ! curl -fsSL "https://github.com/AikidoSec/safe-chain/releases/download/${latest}/install-safe-chain.sh" -o "${installer}"; then
+            echo "::error::safe-chain ${latest} のインストーラーをダウンロードできません。GitHub のリリースがまだないかもしれません。"
             exit 1
           fi
+          sha256="$(sha256sum "${installer}" | cut -d ' ' -f 1)"
+          rm "${installer}"
 
           {
             echo "update=true"
@@ -153,7 +157,7 @@ jobs:
 
           - 変更点: https://github.com/AikidoSec/safe-chain/compare/${CURRENT}...${VERSION}
           - リリースノート: https://github.com/AikidoSec/safe-chain/releases/tag/${VERSION}
-          - インストーラーの SHA-256: \`${SHA256}\`（GitHub が記録しているリリースファイルの digest）
+          - インストーラーの SHA-256: \`${SHA256}\`（リリースのインストーラーをダウンロードして計算）
 
           ## 確かめたこと
 
