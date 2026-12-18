@@ -1,0 +1,66 @@
+# 文字をアウトライン化した印刷入稿用 PDF（yarn build:press:outline）を作り、検査する。
+# アウトライン化はオプションのため、原稿だけを変える PR では動かさず、
+# 印刷入稿用 PDF を作る仕組みや依存を変えたときだけ動かして、PR の CI を軽く保つ。
+
+name: Check outlined press PDF on changes
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'scripts/outline-press-pdf.ts'
+      - 'scripts/check-press-pdf.ts'
+      - 'scripts/remove-pdf-links.ts'
+      - 'book/vivliostyle.config.press.js'
+      - 'book/theme/**'
+      - 'package.json'
+      - 'yarn.lock'
+      - '.github/workflows/check-press-outline-on-change.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check-press-outline:
+    runs-on: ubuntu-latest
+
+    steps:
+      # リポジトリをチェックアウト
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Node.js をセットアップ
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.node-version'
+
+      # ubuntu-latest（Ubuntu 24.04）のランナーには Ghostscript が入っていないため、apt で入れる。
+      # Vivliostyle CLI の Docker イメージ（make pdf_press_outline）を使わないのは、
+      # イメージの取得とボリュームの権限の調整を省いて、ほかの PR の CI と同じく yarn で作るため。
+      - name: Install Ghostscript
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ghostscript
+          gs --version
+
+      # 文字をアウトライン化した印刷入稿用 PDF を作る
+      - name: Build outlined press PDF
+        run: |
+          corepack enable
+          yarn install --immutable
+          yarn build:press:outline
+
+      # 通常の印刷入稿用 PDF の検査に加えて、文字がアウトライン化されていることを確かめる
+      - name: Check outlined press PDF
+        run: yarn check:press:outline
+
+      # Ghostscript がファイルを開けずに失敗したときの手がかりとして、AppArmor による拒否を表示する。
+      # ランナーの Ubuntu が上がると、Ghostscript が書き込める場所が変わることがあるため。
+      - name: Show AppArmor denials on failure
+        if: ${{ failure() }}
+        run: sudo journalctl -k --no-pager | grep -i apparmor | tail -n 50 || true

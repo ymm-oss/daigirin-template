@@ -89,6 +89,25 @@ pdf_press:
 	$(VIVLIOSTYLE_CLI) build --config vivliostyle.config.press.js
 	$(NODE_RUN) node ./scripts/remove-pdf-links.ts
 
+# Ghostscript は Vivliostyle CLI のイメージに入っているものを使う（press-ready の依存として同梱されている）
+.PHONY: pdf_press_outline
+## 文字をアウトライン化したプレス版のpdfを生成（press-outline.pdf）
+pdf_press_outline:
+	$(MAKE) pdf_press
+	$(MAKE) outline_press
+
+# リリースの CI では、pdf_press で作った press.pdf を作り直さずに使うため、アウトライン化だけを分けている
+.PHONY: outline_press
+## 生成済みのプレス版のpdfから、文字をアウトライン化したpdfを生成
+outline_press:
+	$(DOCKER) run \
+		--rm \
+		-v $(MAKEFILE_DIR):/local \
+		-w /local \
+		--entrypoint node \
+		$(VIVLIOSTYLE_CLI_IMAGE_NAME):$(VIVLIOSTYLE_CLI_IMAGE_TAG) \
+		./scripts/outline-press-pdf.ts
+
 .PHONY: open
 ## pdfを開く
 open:

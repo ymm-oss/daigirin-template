@@ -1,5 +1,5 @@
 # タグ「n版」または「n版m刷」（たとえば「初版」、「初版2刷」や「第二版一刷」など）をプッシュすると、
-# 電子版および印刷入稿用 PDF を添付したリリースが作成されます。
+# 電子版および印刷入稿用 PDF（文字をアウトライン化したものを含む）を添付したリリースが作成されます。
 #
 # [未対応内容]
 # - 電子版 PDF は本文のみで、表紙画像の結合は未対応です。
@@ -27,6 +27,7 @@ jobs:
       EBOOK_PDF_PATH: ./book/output/ebook.pdf
       EBOOK_COVERED_PDF_PATH: ./book/output/ebook_covered.pdf
       PRESS_PDF_PATH: ./book/output/press.pdf
+      PRESS_OUTLINE_PDF_PATH: ./book/output/press-outline.pdf
       COVER_PNG_PATH: ./book/cover/cover.png
       COVER_PSD_PATH: ./book/cover/*.psd
     
@@ -76,11 +77,34 @@ jobs:
       # 問題のある PDF をリリースに添付しないよう、失敗したらリリースを作らない。
       - name: Check press PDF
         run: yarn check:press "${PRESS_PDF_PATH}"
-      
+
+      # 文字をアウトライン化した印刷入稿用 PDF を、検査に合格した press.pdf から作る。
+      # Ghostscript は Vivliostyle CLI のイメージに入っているものを使う（Docker コンテナ内 UID 1000 で実行）。
+      # アウトライン版はオプションのため、作成や検査に失敗しても通常のリリースは止めない。
+      - name: Build outlined press PDF
+        id: build-outline
+        continue-on-error: true
+        run: make outline_press
+
+      # アウトライン版も、通常の検査に加えて、文字がアウトライン化されていることを確かめる
+      - name: Check outlined press PDF
+        id: check-outline
+        if: ${{ steps.build-outline.outcome == 'success' }}
+        continue-on-error: true
+        run: yarn check:press "${PRESS_OUTLINE_PDF_PATH}" --outlined
+
       # リリース作成のために所有権を runner に戻す
       - name: Restore workspace ownership
         if: always()
         run: sudo chown -R $(id -u):$(id -g) ${{ github.workspace }}/book
+
+      # 作成か検査に失敗したアウトライン版は、リリースに添付しないよう取り除く。
+      # 所有権を戻したあとでないと、UID 1000 が作ったファイルを削除できない。
+      - name: Remove outlined press PDF that failed
+        if: ${{ steps.check-outline.outcome != 'success' }}
+        run: |
+          echo "::warning::文字をアウトライン化した印刷入稿用 PDF を作れなかったため、リリースに添付しません。ログを確認してください。"
+          rm -f "${PRESS_OUTLINE_PDF_PATH}"
       
       # リリースの作成
       - name: Release
@@ -92,5 +116,6 @@ jobs:
             ${{ env.EBOOK_PDF_PATH }}
             ${{ env.EBOOK_COVERED_PDF_PATH }}
             ${{ env.PRESS_PDF_PATH }}
+            ${{ env.PRESS_OUTLINE_PDF_PATH }}
             ${{ env.COVER_PNG_PATH }}
             ${{ env.COVER_PSD_PATH }}
