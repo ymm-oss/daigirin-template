@@ -24,13 +24,11 @@ import {
  *
  * `book/output/ebook.pdf`（引数でパスを指定できる）の各ページで、実際に描かれる文字の大きさ
  * （フォントサイズに、文字とページの変換行列の拡大率を掛けたもの）を調べ、
- * しきい値より小さい文字があるページを警告として出す。
+ * しきい値より小さい文字があるページを、直し方とあわせてエラーとして出し、終了コード 1 で終わる。
  *
  * 1 ページより高い図（Mermaid の図など）は、テーマの CSS でページの高さまで縮めて表示される。
- * 縮めすぎると図の中の文字が読めなくなるため、それを見つけるために使う。
+ * 縮めすぎると図の中の文字が読めなくなり、本として致命的なため、それを見つけて止めるために使う。
  * 図が画像（PNG や JPEG）のときは、中の文字を調べられない。
- *
- * 警告にとどめ、終了コードは 0 にする。`--strict` を付けたときだけ、見つかったら終了コード 1 にする。
  */
 
 /** これより小さい文字を警告する（pt）。本文は 7.5pt、ノンブルや脚注は 6pt 前後。 */
@@ -182,10 +180,29 @@ export const findSmallTextPages = async (
   return result
 }
 
+/** 見つかったページの一覧と、直し方を書いたエラーメッセージを作る */
+export const formatSmallTextMessage = (
+  pdfPath: string,
+  pages: SmallTextPage[],
+  minSize: number = defaultMinTextSize,
+): string =>
+  [
+    `${pdfPath} に、${minSize}pt より小さく、読めない文字があります。`,
+    ...pages.map(
+      ({ page, minSize: size, count }) =>
+        `- ${page} ページ（最小 ${size.toFixed(1)}pt、${count} か所）`,
+    ),
+    '',
+    '1 ページより大きい図は、ページに収まるように縮めて表示されます。縮めすぎて、図の中の文字が読めなくなっています。',
+    '次のいずれかの方法で、図を 1 ページに収まる大きさにしてください。',
+    '- 図を分割する（1 つの図に載せる要素を減らし、複数の図に分ける）',
+    '- 図を再構成する（Mermaid なら flowchart TD と flowchart LR を切り替えて向きを変える、要素の並べ方を見直す）',
+    '- Mermaid ではなく、他のツールで作った一般の画像（PNG、JPEG、SVG）にして、ページに収まる大きさで描く',
+  ].join('\n')
+
 const main = async () => {
-  const args = process.argv.slice(2)
-  const strict = args.includes('--strict')
-  const pdfPath = args.find((arg) => !arg.startsWith('--')) ?? defaultPdfPath
+  const pdfPath =
+    process.argv.slice(2).find((arg) => !arg.startsWith('--')) ?? defaultPdfPath
   if (!fs.existsSync(pdfPath)) {
     throw new Error(`PDF file "${pdfPath}" does not exist.`)
   }
@@ -196,14 +213,16 @@ const main = async () => {
     )
     return
   }
-  // GitHub Actions では、::warning:: の行が実行結果の画面に警告として表示される。
-  const prefix = process.env.GITHUB_ACTIONS === 'true' ? '::warning::' : ''
-  for (const { page, minSize, count } of pages) {
-    console.warn(
-      `${prefix}${pdfPath} の ${page} ページに、${defaultMinTextSize}pt より小さい文字があります（最小 ${minSize.toFixed(1)}pt、${count} か所）。図が縮められて、読めなくなっていないか確かめてください。`,
+  const message = formatSmallTextMessage(pdfPath, pages)
+  console.error(message)
+  // GitHub Actions では、::error:: の行が実行結果の画面にエラーとして表示される。
+  // 複数行を 1 つのエラーにするため、改行を %0A にする。
+  if (process.env.GITHUB_ACTIONS === 'true') {
+    console.log(
+      `::error::${message.replaceAll('%', '%25').replaceAll('\n', '%0A')}`,
     )
   }
-  if (strict) process.exitCode = 1
+  process.exitCode = 1
 }
 
 if (

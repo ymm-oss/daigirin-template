@@ -6,7 +6,11 @@ import {
   pushGraphicsState,
   StandardFonts,
 } from 'pdf-lib'
-import { defaultMinTextSize, findSmallTextPages } from '../check-text-size.ts'
+import {
+  defaultMinTextSize,
+  findSmallTextPages,
+  formatSmallTextMessage,
+} from '../check-text-size.ts'
 
 const createDoc = async () => {
   const doc = await PDFDocument.create()
@@ -107,5 +111,30 @@ describe('findSmallTextPages', () => {
       { page: 1, minSize: 5, count: 1 },
     ])
     expect(await findSmallTextPages(bytes, 4)).toEqual([])
+  })
+})
+
+describe('formatSmallTextMessage', () => {
+  const message = formatSmallTextMessage('book/output/ebook.pdf', [
+    { page: 3, minSize: 2.44, count: 61 },
+    { page: 8, minSize: 3.9, count: 2 },
+  ])
+
+  test('ページごとに、最小の大きさと数を書く', () => {
+    expect(message).toContain('book/output/ebook.pdf に、4pt より小さく')
+    expect(message).toContain('- 3 ページ（最小 2.4pt、61 か所）')
+    expect(message).toContain('- 8 ページ（最小 3.9pt、2 か所）')
+  })
+
+  test('直し方（分割、再構成、一般の画像）を書く', () => {
+    expect(message).toContain('図を分割する')
+    expect(message).toContain('図を再構成する')
+    expect(message).toContain('一般の画像')
+  })
+
+  test('しきい値を指定すると、メッセージの値も変わる', () => {
+    expect(
+      formatSmallTextMessage('a.pdf', [{ page: 1, minSize: 5, count: 1 }], 6),
+    ).toContain('6pt より小さく')
   })
 })
