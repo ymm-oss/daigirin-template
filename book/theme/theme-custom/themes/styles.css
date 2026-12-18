@@ -15,3 +15,27 @@
     word-wrap: break-word;
     white-space: nowrap;
 }
+
+/**
+ 図をページに収めるスタイル
+
+ Vivliostyle は、1 ページより高い画像を分けずに、ページからはみ出た部分を切り捨てる。
+ そのため、画像の高さの上限を本文の領域の高さ（Vivliostyle では 100vh が本文の領域の高さ）にし、
+ 縦横比を保ったまま縮めて、図が途中で切れないようにする。
+ 図名（figcaption）がある図は、図名もあわせて 1 ページに収まるように、その分だけ低くする。
+ 縮めすぎて文字が読めなくなった図は、yarn check:text-size で見つけられる。
+ */
+img {
+  max-height: 100vh;
+  object-fit: contain;
+}
+
+figure:has(> figcaption) img {
+  max-height: calc(100vh - 4em);
+}
+
+/* Mermaid の図（rehype-mermaid が作る画像）は、ほかの図と同じく中央に置く */
+img[id^='mermaid-'] {
+  display: block;
+  margin-inline: auto;
+}
