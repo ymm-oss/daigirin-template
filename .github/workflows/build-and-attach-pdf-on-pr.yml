@@ -65,6 +65,12 @@ jobs:
             exit 1
           fi
 
+      # 1 ページより高い図は、テーマの CSS でページの高さまで縮めて表示される。
+      # 縮めすぎて図の中の文字が読めなくなっていないかを確かめ、見つかったら警告を出す。
+      # 図の大きさは著者が判断することなので、PR の CI は失敗させない（--strict を付けない）。
+      - name: Check text size
+        run: yarn check:text-size "${PDF_PATH}"
+
       # アーティファクトとして電子版 PDF をアップロードする
       # アーティファクトの名前（ebook.pdf、press.pdf）と「Check press PDF」の手順の名前は、
       # comment-pdf-on-pr.yml がコメントを作るときに参照するため、変えるときは両方を直す。
