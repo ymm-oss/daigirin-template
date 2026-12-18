@@ -46,5 +46,5 @@
     "vitest": "^5.1.2",
     "yaml": "^2.9.1"
   },
-  "packageManager": "yarn@4.17.1"
+  "packageManager": "yarn@4.19.0"
 }
