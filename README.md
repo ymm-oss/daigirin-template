@@ -293,13 +293,13 @@ textlint を無効にしたい文章をここに書く
 yarn install
 ```
 
-Yarn を利用する場合は corepack を有効にしてください。
+Yarn は [Yarn Switch](https://yarnpkg.com/getting-started) でインストールしてください。Yarn Switch は、`package.json` の `packageManager` に書かれた版の Yarn を使います。
 
 ```shell
-corepack enable
-または
-corepack enable yarn
+curl -fsSL https://repo.yarnpkg.com/install | bash
 ```
+
+Yarn の本体はリポジトリの `.yarn/releases/` にも含まれているため、Yarn Switch を入れずに `node .yarn/releases/yarn-<版>.cjs install` のように直接実行することもできます。
 
 Node.js 24 以降では、scripts 配下の TypeScript ファイルも Node の組み込み TypeScript 実行でそのまま扱えます。追加のトランスパイラや `ts-node` は不要です。
 

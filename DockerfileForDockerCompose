@@ -1,5 +1,9 @@
 FROM node:24-alpine
 WORKDIR /workspaces/daigirin-template
 
-COPY package.json yarn.lock ./
-RUN corepack enable yarn && yarn install --immutable && yarn cache clean
+# Yarn は、.yarnrc.yml の yarnPath にあるリポジトリ内のリリースを node で直接実行する。
+COPY package.json yarn.lock .yarnrc.yml ./
+COPY .yarn/releases ./.yarn/releases
+RUN YARN="$(sed -n 's/^yarnPath: *//p' .yarnrc.yml)" \
+  && node "$YARN" install --immutable \
+  && node "$YARN" cache clean

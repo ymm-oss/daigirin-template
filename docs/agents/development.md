@@ -11,7 +11,7 @@ PDF を作る仕組み（`scripts/`、`book/theme/`、`book/*.config.js`、`.git
 
 ## 必須の制約
 
-- Node.js は `.node-version`（24）、パッケージマネージャーは `package.json` の `packageManager`（Yarn 4、corepack 経由）に従う。
+- Node.js は `.node-version`（24）、パッケージマネージャーは `package.json` の `packageManager`（Yarn 4）に従う。Yarn は Corepack ではなく Yarn Switch で入れる（GitHub Actions では `yarnpkg/setup-action`）。Docker のコンテナでは、`.yarnrc.yml` の `yarnPath` にあるリリースを `node` で直接実行する。
 - `scripts/` の TypeScript（`.ts`、`.cts`）は Node.js の組み込みの TypeScript 実行で動かす。トランスパイラや `ts-node` を追加しない。
 - Vivliostyle CLI のバージョンは、`package.json` と `Makefile` の `VIVLIOSTYLE_CLI_IMAGE_TAG` で揃える。
 - テンプレートから作った書籍リポジトリの原稿や設定（front matter、`book/manuscripts/config/` の各ファイル）が、変更後もそのまま使えるようにする。互換性を崩す変更は、依頼者に確認する。
@@ -95,7 +95,7 @@ PDF を作る仕組み（`scripts/`、`book/theme/`、`book/*.config.js`、`.git
 ## よく使うコマンド
 
 ```sh
-corepack enable
+curl -fsSL https://repo.yarnpkg.com/install | bash  # Yarn Switch を入れる（初回だけ）
 yarn install
 
 yarn test         # Vitest で scripts のテストを実行
