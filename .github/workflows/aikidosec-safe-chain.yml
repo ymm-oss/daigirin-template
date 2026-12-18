@@ -1,5 +1,12 @@
 # AikidoSec/safe-chain を利用して、悪意ある npm パッケージが含まれていないかチェックする
 # https://github.com/AikidoSec/safe-chain
+#
+# 使うパッケージマネージャーは、差分ではなくリポジトリの中身（package.json の packageManager、
+# なければロックファイル）から判定する。差分（どのロックファイルが変わったか）で判定すると、
+# package.json だけを変更した PR ではどれにも当てはまらず、検査が素通りしてしまうため。
+#
+# update-safe-chain.yml からも呼び出し（workflow_call）、新しい版の safe-chain で検査が通るかを確かめる。
+
 name: Check npm packages by AikidoSec Safe Chain
 
 on:
@@ -8,47 +15,50 @@ on:
     paths:
       - package.json
       - package-lock.json
+      - npm-shrinkwrap.json
       - yarn.lock
       - pnpm-lock.yaml
+      # 依存の解決先や取得の条件を変えるファイル
+      - .yarnrc.yml
+      - .npmrc
+      # このワークフロー自体を変更したときも動かして確かめる
+      - .github/workflows/aikidosec-safe-chain.yml
+  workflow_call:
+    inputs:
+      safe-chain-version:
+        description: 検査に使う safe-chain の版（省略すると下の env の版）
+        type: string
+        required: false
+      safe-chain-installer-sha256:
+        description: その版のインストーラー（install-safe-chain.sh）の SHA-256
+        type: string
+        required: false
+
+# safe-chain の版と、インストーラーの SHA-256。
+# 月に一度、update-safe-chain.yml が新しい版を調べ、ここを書き換える PR を作る。
+env:
+  AIKIDO_SAFE_CHAIN_VERSION: '1.5.31'
+  AIKIDO_SAFE_CHAIN_INSTALLER_SHA256: 'ab26b19f236e475fcde7d0c5ece39d981061c46babd02a31eb20ad016c86fb0b'
+
+permissions:
+  contents: read
 
 jobs:
   check-npm-packages-by-aikidosec-safe-chain:
     # 2025/12/18 時点では runner を ubuntu-slim にすると、AikidoSec/safe-chain が動作しない
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    concurrency:
+      group: aikidosec-safe-chain-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: true
 
     steps:
       # リポジトリをチェックアウト
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # どのパッケージマネージャーのファイルが変更されたかを検出する
-      # ni などパッケージマネージャーのラッパーツールは、safe-chain が対応していないため、直接 lockfile を見る
-      - name: Detect changed files
-        id: changes
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
-          filters: |
-            manifest:
-              - 'package.json'
-            npm:
-              - 'package-lock.json'
-            yarn:
-              - 'yarn.lock'
-            pnpm:
-              - 'pnpm-lock.yaml'
-      
-      # 1つだけ許可：複数 lockfile が変わったら fail
-      - name: Fail if multiple lockfiles changed
-        run: |
-          count=0
-          [[ "${{ steps.changes.outputs.npm }}" == "true" ]] && count=$((count+1))
-          [[ "${{ steps.changes.outputs.yarn }}" == "true" ]] && count=$((count+1))
-          [[ "${{ steps.changes.outputs.pnpm }}" == "true" ]] && count=$((count+1))
-
-          if [ "$count" -gt 1 ]; then
-            echo "::error::Multiple lockfiles were changed in this PR. Please update only one package manager lockfile."
-            exit 1
-          fi
+          persist-credentials: false
 
       # Node.jsをセットアップ
       - name: Setup Node.js
@@ -56,33 +66,88 @@ jobs:
         with:
           node-version-file: '.node-version'
 
+      # 使うパッケージマネージャーを決める
+      #   1. package.json の packageManager フィールド
+      #   2. 置かれているロックファイル
+      - name: Detect package manager
+        id: pm
+        run: |
+          MANAGER=$(node -p "(require('./package.json').packageManager || '').split('@')[0]" 2>/dev/null || echo "")
+
+          if [ -n "${MANAGER}" ]; then
+            echo "packageManager フィールドから判定しました: ${MANAGER}"
+          else
+            FOUND=""
+            [ -f yarn.lock ] && FOUND="${FOUND} yarn"
+            [ -f pnpm-lock.yaml ] && FOUND="${FOUND} pnpm"
+            { [ -f package-lock.json ] || [ -f npm-shrinkwrap.json ]; } && FOUND="${FOUND} npm"
+            # shellcheck disable=SC2086
+            set -- ${FOUND}
+
+            if [ "$#" -eq 0 ]; then
+              echo "::error::パッケージマネージャーを判定できません。package.json に packageManager を書くか、ロックファイルをコミットしてください。"
+              exit 1
+            fi
+            if [ "$#" -gt 1 ]; then
+              echo "::error::ロックファイルが複数あります ($*)。package.json の packageManager で使うものを明示してください。"
+              exit 1
+            fi
+
+            MANAGER="$1"
+            echo "ロックファイルから判定しました: ${MANAGER}"
+          fi
+
+          case "${MANAGER}" in
+            npm | yarn | pnpm) ;;
+            *)
+              echo "::error::このワークフローが対応していないパッケージマネージャーです: ${MANAGER}"
+              exit 1
+              ;;
+          esac
+
+          echo "manager=${MANAGER}" >> "$GITHUB_OUTPUT"
+
       # Yarn Switch で Yarn をインストールする。Yarn は package.json の packageManager の版を使う。
       # yarnpkg/setup-action にはタグがないため、Yarn のドキュメントが示すコミットに固定する。
       - name: Setup Yarn
-        if: steps.changes.outputs.yarn == 'true'
+        if: steps.pm.outputs.manager == 'yarn'
         uses: yarnpkg/setup-action@c9778d0717d1b46cf29f06ae5ae5ad41c1bb1c1a # main
 
-      # AikidoSec Safe Chain をセットアップ
+      # AikidoSec Safe Chain をセットアップする。
+      # インストーラーは版を固定し、SHA-256 を検証してから実行する（ダウンロードしたスクリプトをそのままパイプで実行しない）。
       - name: Install safe-chain
+        env:
+          VERSION: ${{ inputs.safe-chain-version || env.AIKIDO_SAFE_CHAIN_VERSION }}
+          SHA256: ${{ inputs.safe-chain-installer-sha256 || env.AIKIDO_SAFE_CHAIN_INSTALLER_SHA256 }}
         run: |
-          export SAFE_CHAIN_VERSION=1.5.13
-          curl -fsSL "https://raw.githubusercontent.com/AikidoSec/safe-chain/$SAFE_CHAIN_VERSION/install-scripts/install-safe-chain.sh" | sh -s -- --ci
+          echo "safe-chain ${VERSION} をインストールします。"
+          installer="${RUNNER_TEMP}/install-safe-chain.sh"
+          curl -fsSL "https://github.com/AikidoSec/safe-chain/releases/download/${VERSION}/install-safe-chain.sh" -o "${installer}"
+          echo "${SHA256}  ${installer}" | sha256sum -c -
+          sh "${installer}" --ci
+          rm "${installer}"
 
-      # AikidoSec Safe Chain を実行 (npm)
-      - name: Install dependencies (npm ci)
-        if: steps.changes.outputs.npm == 'true'
+      # ロックファイルどおりに依存をインストールする。
+      # safe-chain が割り込み、悪意あるパッケージを検出すると失敗する。
+      - name: Install dependencies
+        env:
+          MANAGER: ${{ steps.pm.outputs.manager }}
         run: |
-          npm ci
+          case "${MANAGER}" in
+            yarn)
+              INSTALL="yarn install --immutable"
+              ;;
+            pnpm)
+              corepack enable
+              INSTALL="pnpm install --frozen-lockfile"
+              ;;
+            npm)
+              INSTALL="npm ci"
+              ;;
+          esac
 
-      # AikidoSec Safe Chain を実行 (yarn)
-      - name: Install dependencies (yarn immutable)
-        if: steps.changes.outputs.yarn == 'true'
-        run: |
-          yarn install --immutable
-
-      # AikidoSec Safe Chain を実行 (pnpm)
-      - name: Install dependencies (pnpm frozen-lockfile)
-        if: steps.changes.outputs.pnpm == 'true'
-        run: |
-          corepack enable || true
-          pnpm install --frozen-lockfile
+          echo "実行: ${INSTALL}"
+          if ! ${INSTALL}; then
+            echo "::error::インストールに失敗しました。package.json の依存を変更してロックファイルを更新していない場合は、手元でインストールし直して、ロックファイルもコミットしてください。"
+            exit 1
+          fi
