@@ -474,7 +474,10 @@ const textOf = (value: PDFObject | undefined) =>
     ? value.decodeText()
     : undefined
 
-/** 文書全体の PDF/X-1a の条件（バージョン、識別情報、出力インテント）を調べる。 */
+/**
+ * 文書全体の PDF/X-1a の条件（バージョン、識別情報、出力インテント、
+ * 文書情報、ファイル ID、暗号化）を調べる。
+ */
 const checkPdfx = (ctx: Context, pdfBytes: Uint8Array) => {
   const version = /^%PDF-(\d+\.\d+)/.exec(
     Buffer.from(pdfBytes.subarray(0, 16)).toString('latin1'),
@@ -500,6 +503,34 @@ const checkPdfx = (ctx: Context, pdfBytes: Uint8Array) => {
   if (!hasPdfxIntent) {
     report(ctx, 'PDF/X の出力インテント（ICC プロファイル）がありません')
   }
+  // PDF/X-1a では、文書情報の Title・CreationDate・ModDate と、
+  // True か False の Trapped が必要。
+  const requiredTexts = [
+    ['Title', 'タイトル'],
+    ['CreationDate', '作成日時'],
+    ['ModDate', '更新日時'],
+  ] as const
+  for (const [key, label] of requiredTexts) {
+    if (!textOf(lookup(ctx, info?.get(name(key))))) {
+      report(ctx, `文書の${label}（${key}）がありません`)
+    }
+  }
+  const trapped = lookup(ctx, info?.get(name('Trapped')))?.toString()
+  if (trapped !== '/True' && trapped !== '/False') {
+    report(
+      ctx,
+      `トラッピングの有無（Trapped）が True か False になっていません（${trapped}）`,
+    )
+  }
+  // ファイル ID は必須で、暗号化は禁止されている。
+  const { ID: id, Encrypt: encrypt } = ctx.doc.context.trailerInfo
+  const fileId = lookup(ctx, id)
+  if (!(fileId instanceof PDFArray) || fileId.size() !== 2) {
+    report(ctx, 'ファイル ID（ID）がありません')
+  }
+  if (encrypt !== undefined) {
+    report(ctx, 'PDF が暗号化されています')
+  }
 }
 
 /**
@@ -509,7 +540,11 @@ export const checkPressPdf = async (
   pdfBytes: Uint8Array,
   { outlined = false }: CheckPressPdfOptions = {},
 ): Promise<PressPdfIssue[]> => {
-  const doc = await PDFDocument.load(pdfBytes, { updateMetadata: false })
+  // 暗号化された PDF も読み込み、問題として報告する。
+  const doc = await PDFDocument.load(pdfBytes, {
+    updateMetadata: false,
+    ignoreEncryption: true,
+  })
   const issues: PressPdfIssue[] = []
   checkPdfx({ doc, page: 0, issues, visited: new Set() }, pdfBytes)
   doc.getPages().forEach((page, index) => {
