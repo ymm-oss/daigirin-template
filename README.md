@@ -350,10 +350,14 @@ Node.js 24 以降では、scripts 配下の TypeScript ファイルも Node の�
 
 ### CI
 
-package.json の変更を含む PR が作成されたら、GitHub Actions でパッケージが確認されます。なお、Actions で利用する`@aikidosec/safe-chain` はバージョン固定しています。`@aikidosec/safe-chain` が更新されたら、それ自身の安全性を確認した後に、次のファイルを更新してください。
+依存に関わるファイル（`package.json`、ロックファイル、`.yarnrc.yml` など）を変更した PR が作成されたら、GitHub Actions でパッケージが確認されます（[aikidosec-safe-chain.yml](.github/workflows/aikidosec-safe-chain.yml)）。使うパッケージマネージャーは、`package.json` の `packageManager`、なければロックファイルから判定します。
 
-- `.github/workflows/aikidosec-safe-chain.yml`
-  - `name: Install safe-chain` の `export SAFE_CHAIN_VERSION=1.3.2` で指定するバージョンを更新する
+Actions で利用する `@aikidosec/safe-chain` は、バージョンとインストーラーの SHA-256 を固定しています。月に一度、[update-safe-chain.yml](.github/workflows/update-safe-chain.yml) が新しいバージョンを調べ、公開から 7 日たったバージョンがあれば、そのバージョンで検査が通ることを確かめてから、更新の PR を作ります。
+
+- PR をマージする前に、PR にある変更点とリリースノートを読み、`@aikidosec/safe-chain` 自身の安全性を確かめてください。
+- この PR は GitHub Actions が作るため、PR の CI は自動では動きません。CI も動かしたいときは、PR を閉じて開き直してください。
+- Actions タブの「Update AikidoSec Safe Chain」から、手動で実行することもできます。
+- PR を作るには、「執筆エントリー」と同じく、Settings > Actions > General > Workflow permissions で「Allow GitHub Actions to create and approve pull requests」を有効にしてください。
 
 ## ライセンス
 
