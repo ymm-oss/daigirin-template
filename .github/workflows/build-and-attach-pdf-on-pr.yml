@@ -46,10 +46,14 @@ jobs:
         with:
           node-version-file: '.node-version'
 
+      # Yarn Switch で Yarn をインストールする。Yarn は package.json の packageManager の版を使う。
+      # yarnpkg/setup-action にはタグがないため、Yarn のドキュメントが示すコミットに固定する。
+      - name: Setup Yarn
+        uses: yarnpkg/setup-action@c9778d0717d1b46cf29f06ae5ae5ad41c1bb1c1a # main
+
       # 電子版 PDF を作成する
       - name: make PDF
         run: |
-          corepack enable
           yarn install --immutable
           yarn build
 
