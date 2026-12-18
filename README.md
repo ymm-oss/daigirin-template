@@ -85,8 +85,6 @@ author: ゆめみより製作委員会
 
 判型やテーマなど、そのほかの設定は [book/vivliostyle.config.js](book/vivliostyle.config.js) で行います。
 
-以前のテンプレートから作った書籍では、`vivliostyle.config.js` に `title` と `author` を直接書き、自動生成の設定は `generate.yml` に書いていました。テンプレートを更新するときは、`generate.yml` を `book.yml` に改名し、`vivliostyle.config.js` の `title` と `author` を `book.yml` に移してください。
-
 ## 原稿の追加方法
 
 原稿ファイルは [book/manuscripts](book/manuscripts) ディレクトリ以下に配置します。ディレクトリ構成は次のとおりです。
