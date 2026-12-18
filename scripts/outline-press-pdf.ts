@@ -33,6 +33,12 @@ const defaultOutputPath = 'book/output/press-outline.pdf'
 const pdfxInfoKeys = ['GTS_PDFXVersion', 'GTS_PDFXConformance', 'Trapped']
 
 /**
+ * PDF/X-1a で必須の文書情報のうち、Ghostscript がふつうは元の PDF から引き継ぐ項目。
+ * 引き継がれなかったときだけ、元の PDF から写す。
+ */
+const requiredInfoKeys = ['Title', 'CreationDate', 'ModDate']
+
+/**
  * Ghostscript に渡す引数を返す。
  *
  * - -dNoOutputFonts: フォントを使わず、文字を図形として書き出す。
@@ -106,6 +112,7 @@ const infoOf = (doc: PDFDocument) => {
  * Ghostscript で作り直した PDF に、元の PDF の PDF/X のラベルを書き戻す。
  *
  * - 文書情報の GTS_PDFXVersion・GTS_PDFXConformance・Trapped
+ * - 文書情報の Title・CreationDate・ModDate（Ghostscript が付けなかったときだけ）
  * - カタログの OutputIntents（ICC プロファイルを含む）
  * - トレーラーの ID（Ghostscript が付けなかったときだけ）
  *
@@ -143,6 +150,12 @@ export const restorePdfxLabel = async (
   for (const key of pdfxInfoKeys) {
     const value = sourceInfo.get(PDFName.of(key))
     if (value !== undefined) info.set(PDFName.of(key), copy(value))
+  }
+  for (const key of requiredInfoKeys) {
+    const value = sourceInfo.get(PDFName.of(key))
+    if (info.get(PDFName.of(key)) === undefined && value !== undefined) {
+      info.set(PDFName.of(key), copy(value))
+    }
   }
   outlined.catalog.set(PDFName.of('OutputIntents'), copy(intents))
   outlined.catalog.delete(PDFName.of('Metadata'))

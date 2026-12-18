@@ -76,6 +76,8 @@ const createSource = async (
   const { label = true, intents = true } = options
   const doc = await createDoc(options)
   doc.setTitle('タイトル')
+  doc.setCreationDate(new Date('2026-01-01T00:00:00Z'))
+  doc.setModificationDate(new Date('2026-01-01T00:00:00Z'))
   if (label) {
     const info = doc.context.lookup(doc.context.trailerInfo.Info, PDFDict)
     info.set(PDFName.of('GTS_PDFXVersion'), PDFString.of('PDF/X-1a:2003'))
@@ -104,16 +106,26 @@ const createSource = async (
   return save(doc)
 }
 
-/** Ghostscript が作り直したあとの PDF のように、ラベルがなく XMP メタデータがある PDF */
+/**
+ * Ghostscript が作り直したあとの PDF のように、ラベルがなく XMP メタデータがある PDF。
+ * Ghostscript は、元の PDF のタイトルを引き継ぎ、日時を作り直した日時にする。
+ */
 const createOutlined = async ({
   id = true,
+  info = true,
   fullPageImage = false,
 }: {
   id?: boolean
+  info?: boolean
   fullPageImage?: boolean
 } = {}) => {
   const doc = await createDoc({ fullPageImage })
   doc.setProducer('GPL Ghostscript')
+  if (info) {
+    doc.setTitle('タイトル')
+    doc.setCreationDate(new Date('2026-02-02T00:00:00Z'))
+    doc.setModificationDate(new Date('2026-02-02T00:00:00Z'))
+  }
   doc.catalog.set(
     PDFName.of('Metadata'),
     doc.context.register(
@@ -196,6 +208,30 @@ describe('restorePdfxLabel', () => {
     const profile = intent.lookup(PDFName.of('DestOutputProfile'))
     expect(profile).toBeInstanceOf(PDFRawStream)
     expect((profile as PDFRawStream).getContents()).toEqual(iccProfile)
+  })
+
+  it('タイトルと日時は、Ghostscript が付けたものを残す', async () => {
+    const info = infoOf(
+      await load(
+        await restorePdfxLabel(await createSource(), await createOutlined()),
+      ),
+    )
+    expect(
+      info.lookup(PDFName.of('CreationDate'), PDFString).asString(),
+    ).toMatch(/^D:20260202/)
+  })
+
+  it('タイトルと日時がなければ、元の PDF から写す', async () => {
+    const outlined = await restorePdfxLabel(
+      await createSource(),
+      await createOutlined({ info: false }),
+    )
+    expect(await checkPressPdf(outlined, { outlined: true })).toEqual([])
+    const info = infoOf(await load(outlined))
+    expect(
+      info.lookup(PDFName.of('CreationDate'), PDFString).asString(),
+    ).toMatch(/^D:20260101/)
+    expect(info.get(PDFName.of('Title'))).toBeDefined()
   })
 
   it('Ghostscript の XMP メタデータを取り除く', async () => {
