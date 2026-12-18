@@ -23,11 +23,12 @@ jobs:
   comment-pdf-on-pr:
     runs-on: ubuntu-latest
     # PR のビルドが成功または失敗したときだけコメントする（キャンセルやスキップは除く）。
-    # Dependabot の PR では、このワークフローでも GITHUB_TOKEN が読み取り専用になりうるため、コメントを省く。
+    # Dependabot の PR にもコメントする。Dependabot が起動したワークフローで GITHUB_TOKEN が
+    # 読み取り専用になるのは pull_request などのイベントで、workflow_run は含まれないため。
+    # もしコメントに失敗しても、workflow_run の結果は PR のチェックに出ないため、マージは妨げない。
     if: >-
       github.event.workflow_run.event == 'pull_request' &&
-      (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure') &&
-      github.event.workflow_run.actor.login != 'dependabot[bot]'
+      (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure')
 
     steps:
       - name: Create PR Comment
