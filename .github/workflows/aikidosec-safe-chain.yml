@@ -113,6 +113,14 @@ jobs:
         if: steps.pm.outputs.manager == 'yarn'
         uses: yarnpkg/setup-action@c9778d0717d1b46cf29f06ae5ae5ad41c1bb1c1a # main
 
+      # safe-chain をインストールする前に、Yarn Switch で packageManager の版の Yarn を取得しておく。
+      # safe-chain のインストール後は通信が safe-chain のプロキシを通るため、
+      # Yarn Switch（Node.js ではない単体のプログラム）が Yarn をダウンロードできずに失敗する。
+      # 依存のインストールは、取得した Yarn（Node.js）が行うため、safe-chain の検査を通る。
+      - name: Prepare Yarn
+        if: steps.pm.outputs.manager == 'yarn'
+        run: yarn --version
+
       # AikidoSec Safe Chain をセットアップする。
       # インストーラーは版を固定し、SHA-256 を検証してから実行する（ダウンロードしたスクリプトをそのままパイプで実行しない）。
       - name: Install safe-chain
