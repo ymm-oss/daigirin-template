@@ -1,44 +1,115 @@
 /**
- * generate-manuscripts.cts から分離した純粋関数群。
+ * 目次（index.md）・著者紹介（authors.md）・奥付（colophon.md）の本文を作る関数群。
+ * ファイルを読み書きせず、文字列を受け取って文字列を返す。
  */
 
-const YAML = require('yaml')
+const { parseYaml, isRecord, toText } = require('./yamlConfig.cts')
+
+/** 生成に使う記事の情報。 */
+type Article = {
+  /** articles ディレクトリからの相対パス（例: sample0.md）。 */
+  file: string
+  title: string
+  author: string
+  profile: string
+}
+
+type TocItem =
+  | { type: 'generated'; title: string; file: string }
+  | { type: 'page'; title: string; file: string }
+  | { type: 'articles' }
+
+type ColophonRow = {
+  label: string
+  value: string
+}
+
+/** 生成に使う book.yml の設定（getBookConfig.cts の loadBookConfig の戻り値）。 */
+type BookConfig = {
+  title: string
+  author: string
+  articlesToc: string
+  profileTemplate: string
+  editionHistory: string
+  copyrightYear: string
+  colophonRows: ColophonRow[]
+}
+
+// 生成するファイルの先頭。柱（ページ上部の見出し）を出さず、手で編集しないよう注意を書く。
+const GENERATED_HEADER = [
+  '---',
+  'class: exclude-hashira',
+  '---',
+  '',
+  '<!-- このファイルは自動生成されます。直接編集しないでください。 -->',
+  '',
+]
+
+const AUTHORS_FALLBACK_TITLE = '無題'
+const AUTHORS_FALLBACK_PROFILE = '著者の自己紹介を記述してください。'
+
+// 先頭の front matter（--- と --- で囲んだ YAML）。中身が空でもよい。
+const FRONT_MATTER_PATTERN =
+  /^﻿?---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/
 
 /**
  * 記事本文先頭の front matter を抽出してオブジェクト化する。
+ * front matter がない、またはオブジェクトでないときは空オブジェクトを返す。
+ * YAML として読めないときは、label（ファイル名）を添えたエラーにする。
  */
-function parseFrontMatter(content: string) {
-  // --- ... --- ブロックを先頭から最短一致で取り出す。
-  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---/)
+function parseFrontMatter(
+  content: string,
+  label = 'front matter',
+): Record<string, unknown> {
+  const match = content.match(FRONT_MATTER_PATTERN)
   if (!match) return {}
-  const parsed = YAML.parse(match[1])
-  if (!parsed || typeof parsed !== 'object') return {}
-  return parsed
+  const parsed = parseYaml(match[1] ?? '', label)
+  return isRecord(parsed) ? parsed : {}
+}
+
+/**
+ * 本文の最初の H1 見出しを返す。front matter とコードブロックの中は見ない。
+ * 見つからないときは空文字を返す。
+ */
+function findFirstHeading(content: string) {
+  const body = content.replace(FRONT_MATTER_PATTERN, '')
+  let fence: string | null = null
+  for (const line of body.split(/\r?\n/)) {
+    // ``` や ~~~ で囲んだコードブロックの中のコメント（# ...）を見出しと間違えない。
+    const fenceMatch = line.match(/^ {0,3}(`{3,}|~{3,})/)
+    if (fenceMatch) {
+      const marker = fenceMatch[1]
+      if (fence === null) {
+        fence = marker
+      } else if (marker[0] === fence[0] && marker.length >= fence.length) {
+        fence = null
+      }
+      continue
+    }
+    if (fence !== null) continue
+
+    const headingMatch = line.match(/^ {0,3}#[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/)
+    if (headingMatch) {
+      return headingMatch[1].trim()
+    }
+  }
+  return ''
 }
 
 /**
  * 記事タイトルを決定する。
- * front matter の title、本文中の H1、ファイル名の順で採用する。
+ * front matter の title、本文中の H1、ファイル名（拡張子なし）の順で採用する。
  */
 function resolveArticleTitle(
   frontMatter: Record<string, unknown>,
   content: string,
   fileName: string,
 ) {
-  // 優先順位: front matter title -> H1 見出し -> ファイル名。
-  const frontMatterTitle =
-    typeof frontMatter.title === 'string' ? frontMatter.title.trim() : ''
-  if (frontMatterTitle) {
-    return frontMatterTitle
-  }
-
-  const headingMatch = content.match(/^#\s+(.+)$/m)
-  const headingTitle = headingMatch?.[1]?.trim() || ''
-  if (headingTitle) {
-    return headingTitle
-  }
-
-  return fileName.replace(/\.md$/, '')
+  return (
+    toText(frontMatter.title) ||
+    findFirstHeading(content) ||
+    fileName.replace(/\.md$/, '')
+  )
 }
 
 /**
@@ -46,37 +117,47 @@ function resolveArticleTitle(
  * 値がない場合は空文字を返す。
  */
 function resolveArticleAuthor(frontMatter: Record<string, unknown>) {
-  return typeof frontMatter.author === 'string' ? frontMatter.author.trim() : ''
+  return toText(frontMatter.author)
 }
 
 /**
- * テンプレート文字列のプレースホルダーを与えられた値で置換する。
+ * 記事ファイルの内容から、生成に使う記事の情報を作る。
+ */
+function readArticle(file: string, content: string): Article {
+  const frontMatter = parseFrontMatter(content, `${file} の front matter`)
+  return {
+    file,
+    title: resolveArticleTitle(frontMatter, content, file),
+    author: resolveArticleAuthor(frontMatter),
+    profile: toText(frontMatter.profile),
+  }
+}
+
+/**
+ * テンプレート文字列の {key} を与えられた値で置換する。
+ * 1 回の走査で置き換えるため、値の中に {author} などが含まれていても、さらに置き換えない。
+ * values にないプレースホルダーはそのまま残す。
  */
 function applyTemplate(template: string, values: Record<string, string>) {
-  // {key} 形式のプレースホルダーを全置換する。
-  return Object.entries(values).reduce(
-    (result: string, [key, value]: [string, string]) =>
-      result.replaceAll(`{${key}}`, value),
-    template,
+  return template.replace(/\{(\w+)\}/g, (placeholder: string, key: string) =>
+    Object.hasOwn(values, key) ? values[key] : placeholder,
   )
+}
+
+/**
+ * Markdown のリンクの文字列（[...] の中）で特別な意味を持つ文字をエスケープする。
+ * タイトルに [ や ] があっても、リンクが壊れないようにする。
+ */
+function escapeLinkText(text: string) {
+  return text.replace(/[\\[\]]/g, '\\$&')
 }
 
 /**
  * 記事目次ラベルを生成する。
  * book.yml の articles_toc テンプレートを適用し、空なら title を使う。
  */
-function getArticlesTocLabel(
-  article: { file: string; title: string; author: string },
-  generateConfig: Record<string, unknown>,
-) {
-  // 未設定時でも目次が空にならないよう、既定テンプレートを持たせる。
-  const templateRaw = generateConfig.articles_toc
-  const template =
-    typeof templateRaw === 'string' && templateRaw.trim().length > 0
-      ? templateRaw
-      : '{title}'
-
-  const label = applyTemplate(template, {
+function getArticlesTocLabel(article: Article, articlesToc: string) {
+  const label = applyTemplate(articlesToc, {
     title: article.title,
     author: article.author,
     file: article.file.replace(/\.md$/, ''),
@@ -85,59 +166,68 @@ function getArticlesTocLabel(
   return label || article.title
 }
 
+/** 目次の 1 項目（Markdown の番号付きリスト）を作る。 */
+function tocLine(title: string, href: string) {
+  return `1. [${escapeLinkText(title)}](${href})`
+}
+
 /**
  * index.md（目次ページ）本文を生成する。
  * 固定ページ項目と articles 展開項目を1つの目次へ組み立てる。
  */
 function generateIndex(
-  articles: Array<{
-    file: string
-    frontMatter: Record<string, unknown>
-    title: string
-    author: string
-  }>,
-  bookTitle: string,
-  tocItems: Array<
-    | { type: 'generated'; title: string; file: string }
-    | { type: 'page'; title: string; file: string }
-    | { type: 'articles' }
-  >,
-  generateConfig: Record<string, unknown>,
+  articles: Article[],
+  tocItems: TocItem[],
+  book: Pick<BookConfig, 'title' | 'articlesToc'>,
 ) {
-  const lines = [
-    '---',
-    'class: exclude-hashira',
-    '---',
-    '',
-    '<!-- このファイルは自動生成されます。直接編集しないでください。 -->',
-    '',
-    `# ${bookTitle}`,
+  // entry.yml 由来の tocItems をそのまま走査し、articles は展開して出力する。
+  // 目次（index.md）は generated/ に置くため、リンクは ../ から始める。
+  const tocLines = tocItems.flatMap((item: TocItem) => {
+    if (item.type === 'articles') {
+      return articles.map((article: Article) =>
+        tocLine(
+          getArticlesTocLabel(article, book.articlesToc),
+          `../articles/${article.file.replace(/\.md$/, '.html')}`,
+        ),
+      )
+    }
+    return [tocLine(item.title, `../${item.file}`)]
+  })
+
+  return [
+    ...GENERATED_HEADER,
+    `# ${book.title}`,
     '',
     '<nav id="toc" role="doc-toc">',
     '',
     '## 目次',
     '',
-  ]
+    ...tocLines,
+    '',
+    '</nav>',
+    '',
+  ].join('\n')
+}
 
-  // entry.yml 由来の tocItems をそのまま走査し、articles は展開して出力する。
-  for (const item of tocItems) {
-    if (item.type === 'articles') {
-      for (const article of articles) {
-        const htmlFile = article.file.replace(/\.md$/, '.html')
-        const title = getArticlesTocLabel(article, generateConfig)
-        lines.push(`1. [${title}](../articles/${htmlFile})`)
-      }
-      continue
+/**
+ * 著者ごとに記事タイトルをまとめる。著者の順番は最初の記事の順番にする。
+ * profile は、その著者の記事のうち最初の空でない値を使う。著者のない記事は除く。
+ */
+function groupArticlesByAuthor(articles: Article[]) {
+  const authorMap = new Map<string, { titles: string[]; profile: string }>()
+  for (const article of articles) {
+    if (!article.author) continue
+
+    const entry = authorMap.get(article.author) ?? { titles: [], profile: '' }
+    if (article.title) {
+      entry.titles.push(article.title)
     }
-
-    lines.push(`1. [${item.title}](../${item.file})`)
+    if (!entry.profile && article.profile) {
+      entry.profile = article.profile
+    }
+    authorMap.set(article.author, entry)
   }
-
-  lines.push('')
-  lines.push('</nav>')
-  lines.push('')
-
-  return lines.join('\n')
+  return authorMap
 }
 
 /**
@@ -145,138 +235,71 @@ function generateIndex(
  * 著者ごとに記事タイトルを集約し、プロフィールテンプレートへ反映する。
  */
 function generateAuthors(
-  articles: Array<{
-    file: string
-    frontMatter: Record<string, unknown>
-    title: string
-    author: string
-  }>,
-  generateConfig: Record<string, unknown>,
+  articles: Article[],
+  book: Pick<BookConfig, 'profileTemplate'>,
 ) {
-  const lines = [
-    '---',
-    'class: exclude-hashira',
-    '---',
-    '',
-    '<!-- このファイルは自動生成されます。直接編集しないでください。 -->',
-    '',
+  const authorMap = groupArticlesByAuthor(articles)
+
+  const sections =
+    authorMap.size === 0
+      ? [
+          '著者情報がありません。各記事の front matter に `author` と `profile` を設定してください。',
+          '',
+        ]
+      : [...authorMap].flatMap(([author, { titles, profile }]) => [
+          applyTemplate(book.profileTemplate, {
+            author,
+            title:
+              titles.length > 0 ? titles.join('、') : AUTHORS_FALLBACK_TITLE,
+            profile: profile || AUTHORS_FALLBACK_PROFILE,
+          }),
+          '',
+        ])
+
+  return [
+    ...GENERATED_HEADER,
     '<section class="authors-section">',
     '',
     '## 著者紹介',
     '',
-  ]
-
-  const authorMap = new Map<string, { titles: string[]; profile: string }>()
-  for (const article of articles) {
-    const fm = article.frontMatter
-    const author = article.author
-    if (!author) continue
-
-    if (!authorMap.has(author)) {
-      authorMap.set(author, { titles: [], profile: '' })
-    }
-
-    // 同一著者の記事タイトルを蓄積し、profile は最初の非空値を採用する。
-    const entry = authorMap.get(author)
-    const title = article.title
-    const profile = typeof fm.profile === 'string' ? fm.profile.trim() : ''
-
-    if (title) {
-      entry.titles.push(title)
-    }
-    if (!entry.profile && profile) {
-      entry.profile = profile
-    }
-  }
-
-  const defaultProfileTemplate = '### {author}（{title}）\n\n{profile}'
-  const profileTemplateRaw = generateConfig.profile_template
-  const profileTemplate =
-    typeof profileTemplateRaw === 'string' &&
-    profileTemplateRaw.trim().length > 0
-      ? profileTemplateRaw
-      : defaultProfileTemplate
-
-  for (const [author, { titles, profile }] of authorMap) {
-    const title = titles.length > 0 ? titles.join('、') : '無題'
-    const profileText = profile || '著者の自己紹介を記述してください。'
-    const section = profileTemplate
-      .replaceAll('{author}', author)
-      .replaceAll('{title}', title)
-      .replaceAll('{profile}', profileText)
-    lines.push(section)
-    lines.push('')
-  }
-
-  if (authorMap.size === 0) {
-    lines.push(
-      '著者情報がありません。各記事の front matter に `author` と `profile` を設定してください。',
-    )
-    lines.push('')
-  }
-
-  lines.push('</section>')
-  lines.push('')
-
-  return lines.join('\n')
+    ...sections,
+    '</section>',
+    '',
+  ].join('\n')
 }
 
 /**
  * colophon.md（奥付ページ）本文を生成する。
- * 設定値が未指定の項目は既定値で補完する。
+ * 設定値が未指定の項目は、loadBookConfig が既定値で補完している。
  */
 function generateColophon(
-  bookTitle: string,
-  publisherName: string,
-  generateConfig: Record<string, unknown>,
+  book: Pick<
+    BookConfig,
+    'title' | 'author' | 'editionHistory' | 'copyrightYear' | 'colophonRows'
+  >,
 ) {
-  const editionHistoryRaw = generateConfig.edition_history
-  const editionHistory =
-    typeof editionHistoryRaw === 'string' && editionHistoryRaw.trim().length > 0
-      ? editionHistoryRaw
-      : '初版'
+  const yearPart = book.copyrightYear ? `${book.copyrightYear} ` : ''
 
-  const copyrightYearRaw = generateConfig.copyright_year
-  const copyrightYear =
-    typeof copyrightYearRaw === 'string' ? copyrightYearRaw.trim() : ''
-  const yearPart = copyrightYear ? `${copyrightYear} ` : ''
-
-  const rowsRaw = generateConfig.colophon_rows
-  const colophonRows = Array.isArray(rowsRaw)
-    ? rowsRaw
-        .filter((row: unknown) => typeof row === 'object' && row !== null)
-        .map((row: { label?: unknown; value?: unknown }) => ({
-          label: typeof row.label === 'string' ? row.label : '',
-          value: typeof row.value === 'string' ? row.value : '',
-        }))
-    : []
-
-  const rowLines = colophonRows.flatMap(
-    (row: { label: string; value: string }) => [
-      '  <div class="colophon-row">',
-      `    <div class="colophon-label">${row.label}</div>`,
-      `    <div class="colophon-value">${row.value}</div>`,
-      '  </div>',
-    ],
-  )
+  // label と value は HTML として書き出す（リンクなどの HTML を書けるよう、エスケープしない）。
+  const rowLines = book.colophonRows.flatMap((row: ColophonRow) => [
+    '  <div class="colophon-row">',
+    `    <div class="colophon-label">${row.label}</div>`,
+    `    <div class="colophon-value">${row.value}</div>`,
+    '  </div>',
+  ])
 
   // 文字列配列で組み立てることで、テンプレート変更時の差分を追いやすくする。
-  const lines = [
-    '---',
-    'class: exclude-hashira',
-    '---',
-    '',
-    '<!-- このファイルは自動生成されます。直接編集しないでください。 -->',
-    '',
+  return [
+    ...GENERATED_HEADER,
     '<!-- markdownlint-disable MD041 -->',
     '<hr class="page-break" />',
     '<!-- markdownlint-enable MD041 -->',
     '',
     '<section class="colophon">',
     '',
-    `## ${bookTitle}`,
+    `## ${book.title}`,
     '',
-    editionHistory,
+    book.editionHistory,
     '',
     '---',
     '',
@@ -288,23 +311,25 @@ function generateColophon(
     '',
     '<!-- textlint-disable ja-technical-writing/ja-no-mixed-period -->',
     '',
-    `© ${yearPart}${publisherName}`,
+    `© ${yearPart}${book.author}`,
     '',
     '<!-- textlint-enable: ja-technical-writing/ja-no-mixed-period -->',
     '',
     '</section>',
     '',
-  ]
-
-  return lines.join('\n')
+  ].join('\n')
 }
 
 module.exports = {
   parseFrontMatter,
+  findFirstHeading,
   resolveArticleTitle,
   resolveArticleAuthor,
+  readArticle,
   applyTemplate,
+  escapeLinkText,
   getArticlesTocLabel,
+  groupArticlesByAuthor,
   generateIndex,
   generateAuthors,
   generateColophon,

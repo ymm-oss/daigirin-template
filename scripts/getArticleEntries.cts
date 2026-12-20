@@ -1,19 +1,19 @@
 /**
- * articles.yml または articles ディレクトリから記事ファイルの一覧を取得する共有ユーティリティ。
+ * entry.yml と articles.yml から、本の構成（Vivliostyle の entry）と目次の項目を作る共有ユーティリティ。
+ * vivliostyle.config.js と generate-manuscripts.cts の両方から使う。
  */
 
 // このファイルが実行時に CommonJS として扱われる。
 // import * as fs from 'node:fs' では動かないため、require でインポートする。
 const fs = require('node:fs')
 const path = require('node:path')
-const YAML = require('yaml')
-
-const manuscriptsDir = path.join(__dirname, '../book/manuscripts')
-const articlesDir = path.join(manuscriptsDir, 'articles')
-const articlesConfigPath = path.join(manuscriptsDir, 'config', 'articles.yml')
-const entryConfigPath = path.join(manuscriptsDir, 'config', 'entry.yml')
-const generatedDir = path.join(manuscriptsDir, 'generated')
-const editedDir = path.join(manuscriptsDir, 'edited')
+const { getManuscriptsPaths } = require('./manuscriptsPaths.cts')
+const {
+  readYamlFile,
+  isRecord,
+  toText,
+  getListFromYaml,
+} = require('./yamlConfig.cts')
 
 type GeneratedId = 'index' | 'authors' | 'colophon'
 
@@ -21,7 +21,7 @@ type EntryConfigItem =
   | {
       type: 'generated'
       id: GeneratedId
-      title?: string
+      title: string
       toc: boolean
     }
   | {
@@ -34,6 +34,14 @@ type EntryConfigItem =
       type: 'articles'
       toc: boolean
     }
+
+/** 目次（index.md）に並べる項目。articles は記事の一覧に展開する。 */
+type TocItem =
+  | { type: 'generated'; title: string; file: string }
+  | { type: 'page'; title: string; file: string }
+  | { type: 'articles' }
+
+const GENERATED_IDS: readonly GeneratedId[] = ['index', 'authors', 'colophon']
 
 const GENERATED_FILE_NAME_MAP: Record<GeneratedId, string> = {
   index: 'index.md',
@@ -48,55 +56,63 @@ const GENERATED_DEFAULT_TITLE_MAP: Record<GeneratedId, string> = {
   colophon: '奥付',
 }
 
-// entry.yml がない場合や不正な場合のフォールバック構成。
+// entry.yml がない場合や、有効な項目が 1 つもない場合のフォールバック構成。
 const DEFAULT_ENTRY_CONFIG: EntryConfigItem[] = [
-  { type: 'generated', id: 'index', toc: false },
+  { type: 'generated', id: 'index', title: '', toc: false },
   { type: 'page', title: 'はじめに', file: 'pages/preface.md', toc: true },
   { type: 'articles', toc: true },
-  { type: 'generated', id: 'authors', toc: false },
-  { type: 'generated', id: 'colophon', toc: false },
+  { type: 'generated', id: 'authors', title: '', toc: false },
+  { type: 'generated', id: 'colophon', title: '', toc: false },
 ]
+
+function isGeneratedId(value: unknown): value is GeneratedId {
+  return GENERATED_IDS.includes(value as GeneratedId)
+}
+
+/** 設定の誤りを、ビルドを止めずに知らせる。 */
+function warn(message: string) {
+  console.warn(`Warning: ${message}`)
+}
 
 /**
  * articles.yml または articles ディレクトリから記事ファイルの一覧を取得します。
  * articles.yml が存在し、有効なエントリがある場合はその順番に従います。
- * 存在しない場合、または内容が空の場合はアルファベット順で取得します。
- * @param {string} articlesDir - articles ディレクトリのパス
- * @param {string} articlesConfigPath - articles.yml のパス
- * @returns {string[]} 記事ファイル名の配列（ファイル名のみ、パスなし）
+ * 存在しない場合、または有効なエントリがない場合はアルファベット順で取得します。
+ * articles.yml に書かれたファイルがないときや、.md でないときは、警告を出して除きます。
+ * @returns 記事ファイル名の配列（articles ディレクトリからの相対パス）
  */
-function getArticleFiles(articlesDir: string, articlesConfigPath: string) {
+function getArticleFiles(
+  articlesDir: string,
+  articlesConfigPath: string,
+): string[] {
   if (!fs.existsSync(articlesDir)) {
     return []
   }
 
-  if (fs.existsSync(articlesConfigPath)) {
-    const content = fs.readFileSync(articlesConfigPath, 'utf8')
-    let parsed: unknown
-    try {
-      parsed = YAML.parse(content)
-    } catch (e) {
-      throw new Error(
-        `articles.yml の YAML パースに失敗しました。ファイルの記述を確認してください。\n${e instanceof Error ? e.message : String(e)}`,
+  const configName = path.basename(articlesConfigPath)
+  // 配列形式・articles キー形式の両方を受け付ける。
+  const listed = getListFromYaml(readYamlFile(articlesConfigPath), 'articles')
+    .map(toText)
+    .filter((file: string) => file !== '')
+
+  const validFiles: string[] = []
+  for (const file of listed) {
+    if (!file.endsWith('.md')) {
+      warn(`${configName} の ${file} は .md ファイルではないため、除きます。`)
+    } else if (!fs.existsSync(path.join(articlesDir, file))) {
+      warn(
+        `${configName} の ${file} が articles ディレクトリにないため、除きます。`,
       )
-    }
-    // 配列形式・articles キー形式の両方を受け付ける。
-    const files = Array.isArray(parsed)
-      ? parsed
-      : Array.isArray(parsed?.articles)
-        ? parsed.articles
-        : []
-    // .md だけを対象にし、実在するファイルだけを残す。
-    const validFiles = files
-      .filter((file: unknown) => typeof file === 'string')
-      .map((file: string) => file.trim())
-      .filter(
-        (file: string) =>
-          file.endsWith('.md') && fs.existsSync(path.join(articlesDir, file)),
+    } else if (validFiles.includes(file)) {
+      warn(
+        `${configName} に ${file} が重複しているため、2 つ目以降を除きます。`,
       )
-    if (validFiles.length > 0) {
-      return validFiles
+    } else {
+      validFiles.push(file)
     }
+  }
+  if (validFiles.length > 0) {
+    return validFiles
   }
 
   return fs
@@ -107,105 +123,87 @@ function getArticleFiles(articlesDir: string, articlesConfigPath: string) {
 
 /**
  * vivliostyle.config.js の entry 配列に渡すための記事エントリを返します。
- * articles.yml が存在し、有効なエントリがある場合はその順番に従います。
- * 存在しない場合、または内容が空の場合はアルファベット順で取得します。
- * @returns {string[]} `articles/filename.md` 形式の配列
+ * @returns `articles/filename.md` 形式の配列
  */
-function getArticleEntries() {
+function getArticleEntries(manuscriptsDir?: string): string[] {
+  const { articlesDir, articlesConfigPath } =
+    getManuscriptsPaths(manuscriptsDir)
   return getArticleFiles(articlesDir, articlesConfigPath).map(
     (file: string) => `articles/${file}`,
   )
 }
 
 /**
+ * entry.yml の 1 項目を正規化する。不正な項目は、その理由を返す。
+ */
+function normalizeEntryConfigItem(
+  raw: unknown,
+): { item: EntryConfigItem } | { error: string } {
+  if (!isRecord(raw)) {
+    return { error: 'type などを持つ項目ではありません' }
+  }
+  // require した isRecord では型が絞り込まれないため、明示する。
+  const item = raw as Record<string, unknown>
+  const type = toText(item.type)
+  const toc = typeof item.toc === 'boolean' ? item.toc : true
+
+  if (type === 'generated') {
+    if (!isGeneratedId(item.id)) {
+      return {
+        error: `generated の id は ${GENERATED_IDS.join('、')} のどれかにしてください`,
+      }
+    }
+    return {
+      item: { type: 'generated', id: item.id, title: toText(item.title), toc },
+    }
+  }
+
+  if (type === 'articles') {
+    return { item: { type: 'articles', toc } }
+  }
+
+  if (type === 'page') {
+    const title = toText(item.title)
+    const file = toText(item.file)
+    if (!title || !file) {
+      return { error: 'page には title と file を書いてください' }
+    }
+    return { item: { type: 'page', title, file, toc } }
+  }
+
+  return {
+    error: `type は generated、page、articles のどれかにしてください（${type || '未指定'}）`,
+  }
+}
+
+/**
  * entry.yml から本全体の entry 設定を読み込みます。
- * @param {string} configPath - entry.yml のパス
- * @returns {EntryConfigItem[]} entry 設定の配列
+ * 不正な項目は警告を出して除きます。有効な項目がないときは既定の構成を返します。
  */
 function getEntryConfigItems(
-  configPath: string = entryConfigPath,
+  configPath: string = getManuscriptsPaths().entryConfigPath,
 ): EntryConfigItem[] {
-  if (!fs.existsSync(configPath)) {
+  const parsed = readYamlFile(configPath)
+  if (parsed === undefined) {
     return DEFAULT_ENTRY_CONFIG
   }
 
-  const content = fs.readFileSync(configPath, 'utf8')
-  let parsed: unknown
-  try {
-    parsed = YAML.parse(content)
-  } catch (e) {
-    throw new Error(
-      `entry.yml の YAML パースに失敗しました。ファイルの記述を確認してください。\n${e instanceof Error ? e.message : String(e)}`,
-    )
-  }
+  const configName = path.basename(configPath)
   // ルート配列と entries 配列のどちらでも読み込めるようにする。
-  const items = Array.isArray(parsed)
-    ? parsed
-    : Array.isArray(parsed?.entries)
-      ? parsed.entries
-      : []
-
-  // 設定値を型安全に正規化し、不正なエントリは捨てる。
-  const normalized = items
-    .filter((item: unknown) => typeof item === 'object' && item !== null)
-    .map(
-      (item: {
-        type?: unknown
-        id?: unknown
-        title?: unknown
-        file?: unknown
-        toc?: unknown
-      }) => {
-        const type = typeof item.type === 'string' ? item.type.trim() : ''
-        const toc = typeof item.toc === 'boolean' ? item.toc : true
-
-        if (type === 'generated') {
-          const id =
-            item.id === 'index' ||
-            item.id === 'authors' ||
-            item.id === 'colophon'
-              ? item.id
-              : undefined
-          if (!id) {
-            return null
-          }
-          return {
-            type: 'generated' as const,
-            id,
-            title: typeof item.title === 'string' ? item.title.trim() : '',
-            toc,
-          }
-        }
-
-        if (type === 'articles') {
-          return {
-            type: 'articles' as const,
-            toc,
-          }
-        }
-
-        if (type === 'page') {
-          const title = typeof item.title === 'string' ? item.title.trim() : ''
-          const file = typeof item.file === 'string' ? item.file.trim() : ''
-          if (!title || !file) {
-            return null
-          }
-          return {
-            type: 'page' as const,
-            title,
-            file,
-            toc,
-          }
-        }
-
-        return null
-      },
-    )
-    .filter(
-      (item: EntryConfigItem | null): item is EntryConfigItem => item !== null,
-    )
+  const normalized: EntryConfigItem[] = []
+  getListFromYaml(parsed, 'entries').forEach((raw: unknown, index: number) => {
+    const result = normalizeEntryConfigItem(raw)
+    if ('error' in result) {
+      warn(
+        `${configName} の ${index + 1} 番目の項目を除きます。${result.error}。`,
+      )
+      return
+    }
+    normalized.push(result.item)
+  })
 
   if (normalized.length === 0) {
+    warn(`${configName} に有効な項目がないため、既定の構成を使います。`)
     return DEFAULT_ENTRY_CONFIG
   }
 
@@ -237,96 +235,85 @@ function getGeneratedFileName(id: GeneratedId) {
 }
 
 function getGeneratedTitle(id: GeneratedId, title?: string) {
-  if (typeof title === 'string' && title.trim().length > 0) {
-    return title.trim()
-  }
-  return GENERATED_DEFAULT_TITLE_MAP[id]
+  const trimmed = toText(title)
+  return trimmed === '' ? GENERATED_DEFAULT_TITLE_MAP[id] : trimmed
 }
 
 /**
- * 手動編集用ファイルが存在する場合はそちらを優先して返します。
+ * 自動生成ファイルの entry 用パスを返します。
+ * 手動編集用ファイル（edited/）が存在する場合はそちらを優先します。
  */
-function getGeneratedEntryPath(fileName: string) {
-  const editedPath = path.join(editedDir, fileName)
-  if (fs.existsSync(editedPath)) {
+function getGeneratedEntryPath(fileName: string, manuscriptsDir?: string) {
+  const { editedDir } = getManuscriptsPaths(manuscriptsDir)
+  if (fs.existsSync(path.join(editedDir, fileName))) {
     return `edited/${fileName}`
   }
-
-  const generatedPath = path.join(generatedDir, fileName)
-  if (fs.existsSync(generatedPath)) {
-    return `generated/${fileName}`
-  }
-
   return `generated/${fileName}`
 }
 
 function uniqueEntryPaths(entryPaths: string[]) {
-  const seen = new Set<string>()
-
   // 同一パスは先頭の1件だけ採用し、Vivliostyle の出力衝突を避ける。
-  return entryPaths.filter((entryPath: string) => {
-    if (seen.has(entryPath)) {
-      return false
-    }
-
-    seen.add(entryPath)
-    return true
-  })
+  return [...new Set(entryPaths)]
 }
 
 /**
  * vivliostyle.config.js の entry を自動生成します。
  */
-function getBookEntries() {
+function getBookEntries(manuscriptsDir?: string): string[] {
+  const { entryConfigPath } = getManuscriptsPaths(manuscriptsDir)
   const items = getEntryConfigItems(entryConfigPath)
 
   return uniqueEntryPaths(
     items.flatMap((item: EntryConfigItem) => {
       if (item.type === 'generated') {
-        return [getGeneratedEntryPath(getGeneratedFileName(item.id))]
+        return [
+          getGeneratedEntryPath(getGeneratedFileName(item.id), manuscriptsDir),
+        ]
       }
 
       if (item.type === 'page') {
         return [toEntryFilePath(item.file)]
       }
 
-      return getArticleEntries()
+      return getArticleEntries(manuscriptsDir)
     }),
   )
 }
 
-function getTocItems() {
+/**
+ * 目次（index.md）に並べる項目を返します。entry.yml で toc: true の項目だけを使います。
+ */
+function getTocItems(manuscriptsDir?: string): TocItem[] {
+  const { entryConfigPath } = getManuscriptsPaths(manuscriptsDir)
   const items = getEntryConfigItems(entryConfigPath)
 
-  // toc: true の項目だけを目次用データへ変換する。
   return items
     .filter((item: EntryConfigItem) => item.toc)
-    .map((item: EntryConfigItem) => {
+    .map((item: EntryConfigItem): TocItem => {
       if (item.type === 'generated') {
         const fileName = getGeneratedFileName(item.id)
-        const entryPath = getGeneratedEntryPath(fileName)
         return {
-          type: 'generated' as const,
+          type: 'generated',
           title: getGeneratedTitle(item.id, item.title),
-          file: toTocHrefPath(entryPath),
+          file: toTocHrefPath(getGeneratedEntryPath(fileName, manuscriptsDir)),
         }
       }
 
       if (item.type === 'page') {
         return {
-          type: 'page' as const,
+          type: 'page',
           title: item.title,
           file: toTocHrefPath(item.file),
         }
       }
 
-      return {
-        type: 'articles' as const,
-      }
+      return { type: 'articles' }
     })
 }
 
 module.exports = {
+  GENERATED_FILE_NAME_MAP,
+  DEFAULT_ENTRY_CONFIG,
   getArticleFiles,
   getArticleEntries,
   getEntryConfigItems,

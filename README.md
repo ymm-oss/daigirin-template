@@ -192,6 +192,8 @@ Vivliostyle は、1 ページより高い図を、ページからはみ出た部
 - **`config/articles.yml` が存在する場合**: そのファイルに記載されたファイル名の順番で記事が設定されます。
 - **`config/articles.yml` を削除した場合**: `articles/` ディレクトリ内のファイルがアルファベット順で自動設定されます。
 
+`config/articles.yml` に書いたファイルが `articles/` にない、`.md` ではない、または重複しているときは、ビルドやコマンドの実行時に警告（`Warning:`）を出して、そのファイルを除きます。記事が本に入っていないときは、警告を確かめてください。
+
 `config/articles.yml` の記述例：
 
 ```yml
@@ -237,6 +239,8 @@ yarn edit
 - `articles`: 記事一覧（`articles.yml` または `articles/` の自動検出）
 
 `toc` フィールドで「目次ページ（generated/index.md）に表示する・しない」を制御できます。
+
+`type` の綴りが違う、`page` に `title` や `file` がないなど、正しくない項目は、何番目の項目かと理由を警告（`Warning:`）に出して除きます。正しい項目が 1 つもないときや `entry.yml` がないときは、下の例と同じ既定の構成を使います。
 
 ```yaml
 - type: generated
