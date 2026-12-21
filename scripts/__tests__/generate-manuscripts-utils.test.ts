@@ -57,7 +57,7 @@ const {
   generateColophon: (book: BookConfig) => string
 }
 
-const { DEFAULT_PROFILE_TEMPLATE } = require('../getBookConfig.cts') as {
+const { DEFAULT_PROFILE_TEMPLATE } = require('../get-book-config.cts') as {
   DEFAULT_PROFILE_TEMPLATE: string
 }
 

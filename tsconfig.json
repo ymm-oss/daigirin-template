@@ -5,6 +5,8 @@
     "moduleResolution": "NodeNext",
     "types": ["node", "vitest/globals"],
     "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
     "strict": false,
     "skipLibCheck": true,
     "paths": {

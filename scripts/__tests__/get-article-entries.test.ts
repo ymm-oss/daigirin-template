@@ -17,7 +17,7 @@ const {
   toEntryFilePath,
   toTocHrefPath,
   uniqueEntryPaths,
-} = require('../getArticleEntries.cts') as {
+} = require('../get-article-entries.cts') as {
   DEFAULT_ENTRY_CONFIG: Array<Record<string, unknown>>
   getArticleFiles: (articlesDir: string, articlesConfigPath: string) => string[]
   getArticleEntries: (manuscriptsDir?: string) => string[]
