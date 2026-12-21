@@ -7,13 +7,13 @@
 // import * as fs from 'node:fs' では動かないため、require でインポートする。
 const fs = require('node:fs')
 const path = require('node:path')
-const { getManuscriptsPaths } = require('./manuscriptsPaths.cts')
+const { getManuscriptsPaths } = require('./manuscripts-paths.cts')
 const {
   readYamlFile,
   isRecord,
   toText,
   getListFromYaml,
-} = require('./yamlConfig.cts')
+} = require('./yaml-config.cts')
 
 type GeneratedId = 'index' | 'authors' | 'colophon'
 

@@ -125,7 +125,7 @@ open:
 .PHONY: cover
 ## Docker内でカバー画像挿入スクリプトを実行
 cover: install_node_modules
-	$(NODE_RUN) node ./scripts/InsertCoverImage.ts
+	$(NODE_RUN) node ./scripts/insert-cover-image.ts
 
 .PHONY: clean
 ## 生成ファイルをすべて削除

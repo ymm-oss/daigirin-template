@@ -9,7 +9,7 @@ type HastNode = {
 
 const require = createRequire(import.meta.url)
 const { makeSvgOpaque, makeSvgDataUriOpaque, rehypeOpaqueMermaid } =
-  require('../opaqueMermaid.cts') as {
+  require('../opaque-mermaid.cts') as {
     makeSvgOpaque: (svg: string) => string
     makeSvgDataUriOpaque: (src: string) => string | undefined
     rehypeOpaqueMermaid: () => (tree: HastNode) => void

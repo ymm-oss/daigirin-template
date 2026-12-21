@@ -5,7 +5,7 @@ import * as path from 'node:path'
 
 const require = createRequire(import.meta.url)
 const { readYamlFile, isRecord, toText, getListFromYaml } =
-  require('../yamlConfig.cts') as {
+  require('../yaml-config.cts') as {
     readYamlFile: (filePath: string) => unknown
     isRecord: (value: unknown) => boolean
     toText: (value: unknown) => string

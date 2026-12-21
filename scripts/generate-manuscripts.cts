@@ -11,9 +11,9 @@ const {
   GENERATED_FILE_NAME_MAP,
   getArticleFiles,
   getTocItems,
-} = require('./getArticleEntries.cts')
-const { loadBookConfig } = require('./getBookConfig.cts')
-const { getManuscriptsPaths } = require('./manuscriptsPaths.cts')
+} = require('./get-article-entries.cts')
+const { loadBookConfig } = require('./get-book-config.cts')
+const { getManuscriptsPaths } = require('./manuscripts-paths.cts')
 const {
   readArticle,
   generateIndex,

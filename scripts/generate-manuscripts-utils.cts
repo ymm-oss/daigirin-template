@@ -3,7 +3,7 @@
  * ファイルを読み書きせず、文字列を受け取って文字列を返す。
  */
 
-const { parseYaml, isRecord, toText } = require('./yamlConfig.cts')
+const { parseYaml, isRecord, toText } = require('./yaml-config.cts')
 
 /** 生成に使う記事の情報。 */
 type Article = {
@@ -24,7 +24,7 @@ type ColophonRow = {
   value: string
 }
 
-/** 生成に使う book.yml の設定（getBookConfig.cts の loadBookConfig の戻り値）。 */
+/** 生成に使う book.yml の設定（get-book-config.cts の loadBookConfig の戻り値）。 */
 type BookConfig = {
   title: string
   author: string

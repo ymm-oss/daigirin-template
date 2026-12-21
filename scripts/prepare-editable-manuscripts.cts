@@ -7,7 +7,7 @@
 
 const fs = require('node:fs')
 const path = require('node:path')
-const { getManuscriptsPaths } = require('./manuscriptsPaths.cts')
+const { getManuscriptsPaths } = require('./manuscripts-paths.cts')
 
 /**
  * CLI オプションを解釈する。現在は --force のみ対応。

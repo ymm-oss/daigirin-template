@@ -4,7 +4,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 
 const require = createRequire(import.meta.url)
-const { loadBookConfig } = require('../getBookConfig.cts') as {
+const { loadBookConfig } = require('../get-book-config.cts') as {
   loadBookConfig: (configPath?: string) => { title: string; author: string }
 }
 

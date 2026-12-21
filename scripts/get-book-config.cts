@@ -6,8 +6,8 @@
 // このファイルが実行時に CommonJS として扱われる。
 // import * as path from 'node:path' では動かないため、require でインポートする。
 const path = require('node:path')
-const { getManuscriptsPaths } = require('./manuscriptsPaths.cts')
-const { readYamlFile, isRecord, toText } = require('./yamlConfig.cts')
+const { getManuscriptsPaths } = require('./manuscripts-paths.cts')
+const { readYamlFile, isRecord, toText } = require('./yaml-config.cts')
 
 type ColophonRow = {
   label: string
