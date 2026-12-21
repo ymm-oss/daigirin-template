@@ -68,6 +68,7 @@ describe('generateManuscripts', () => {
       ].join('\n'),
     )
     writeFile('config/articles.yml', '- b.md\n- a.md\n')
+    writeFile('pages/preface.md', '# はじめに\n')
     writeArticle('a.md', ['title: 記事A', 'author: 著者1', 'profile: 紹介1'])
     writeArticle('b.md', ['author: 著者2'], '# 記事B\n')
 
@@ -128,6 +129,17 @@ describe('generateManuscripts', () => {
     expect(() => generateManuscripts(tmpDir)).toThrow(
       'book.yml が見つかりません',
     )
+  })
+
+  test('articles.yml に誤りがある場合は、ファイルを作らずにエラーにする', () => {
+    writeFile('config/book.yml', 'title: 本\n')
+    writeFile('config/articles.yml', '- missing.md\n')
+    writeArticle('a.md', ['title: 記事A'])
+
+    expect(() => generateManuscripts(tmpDir)).toThrow(
+      'articles.yml の設定に誤りがあります。',
+    )
+    expect(fs.existsSync(path.join(tmpDir, 'generated'))).toBe(false)
   })
 
   test('記事の front matter が読めない場合はファイル名を添えたエラーにする', () => {

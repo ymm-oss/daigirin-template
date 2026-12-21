@@ -55,13 +55,19 @@ function generateManuscripts(manuscriptsDir?: string) {
 
 if (require.main === module) {
   const { manuscriptsDir } = getManuscriptsPaths()
-  const { writtenFiles, articleCount } = generateManuscripts()
-  for (const filePath of writtenFiles) {
-    console.log(
-      `Generated: manuscripts/${path.relative(manuscriptsDir, filePath)}`,
-    )
+  try {
+    const { writtenFiles, articleCount } = generateManuscripts()
+    for (const filePath of writtenFiles) {
+      console.log(
+        `Generated: manuscripts/${path.relative(manuscriptsDir, filePath)}`,
+      )
+    }
+    console.log(`Processed ${articleCount} article(s).`)
+  } catch (e) {
+    // 設定の誤りは、スタックトレースではなく、直し方がわかるメッセージだけを出す。
+    console.error(`Error: ${e instanceof Error ? e.message : String(e)}`)
+    process.exitCode = 1
   }
-  console.log(`Processed ${articleCount} article(s).`)
 }
 
 module.exports = {

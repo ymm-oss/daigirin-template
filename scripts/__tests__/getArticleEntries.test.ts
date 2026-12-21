@@ -22,7 +22,10 @@ const {
   getArticleFiles: (articlesDir: string, articlesConfigPath: string) => string[]
   getArticleEntries: (manuscriptsDir?: string) => string[]
   getBookEntries: (manuscriptsDir?: string) => string[]
-  getEntryConfigItems: (configPath: string) => Array<Record<string, unknown>>
+  getEntryConfigItems: (
+    configPath: string,
+    manuscriptsDir?: string,
+  ) => Array<Record<string, unknown>>
   getGeneratedEntryPath: (fileName: string, manuscriptsDir?: string) => string
   getGeneratedFileName: (id: 'index' | 'authors' | 'colophon') => string
   getGeneratedTitle: (
@@ -33,21 +36,6 @@ const {
   toEntryFilePath: (filePath: string) => string
   toTocHrefPath: (filePath: string) => string
   uniqueEntryPaths: (entryPaths: string[]) => string[]
-}
-
-// 設定の誤りの警告（console.warn）をテストの出力に出さず、内容を確かめられるようにする。
-let warnSpy: ReturnType<typeof vi.spyOn>
-
-beforeEach(() => {
-  warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-})
-
-afterEach(() => {
-  warnSpy.mockRestore()
-})
-
-function warnings() {
-  return warnSpy.mock.calls.map((args) => String(args[0]))
 }
 
 describe('getArticleFiles', () => {
@@ -89,11 +77,12 @@ describe('getArticleFiles', () => {
     expect(result).toEqual(['c.md', 'a.md', 'b.md'])
   })
 
-  test('articles.yml に存在しないファイルは除外する', () => {
+  test('articles.yml に存在しないファイルがある場合はエラーにする', () => {
     createArticles('a.md')
     fs.writeFileSync(configPath(), '- a.md\n- missing.md\n')
-    const result = getArticleFiles(articlesDir(), configPath())
-    expect(result).toEqual(['a.md'])
+    expect(() => getArticleFiles(articlesDir(), configPath())).toThrow(
+      '2 番目: missing.md が articles ディレクトリにありません。',
+    )
   })
 
   test('articles.yml が空のときはアルファベット順で返す', () => {
@@ -103,11 +92,16 @@ describe('getArticleFiles', () => {
     expect(result).toEqual(['a.md', 'b.md'])
   })
 
-  test('articles.yml のエントリが全て存在しないファイルの場合はアルファベット順で返す', () => {
+  test('articles.yml のエントリが全て存在しないファイルの場合は、すべての誤りをエラーにする', () => {
     createArticles('a.md', 'b.md')
     fs.writeFileSync(configPath(), '- missing1.md\n- missing2.md\n')
-    const result = getArticleFiles(articlesDir(), configPath())
-    expect(result).toEqual(['a.md', 'b.md'])
+    expect(() => getArticleFiles(articlesDir(), configPath())).toThrow(
+      [
+        'articles.yml の設定に誤りがあります。直してから、もう一度実行してください。',
+        '- 1 番目: missing1.md が articles ディレクトリにありません。',
+        '- 2 番目: missing2.md が articles ディレクトリにありません。',
+      ].join('\n'),
+    )
   })
 
   test('.md 以外のファイルは除外する', () => {
@@ -131,6 +125,8 @@ describe('entry config utilities', () => {
     tmpDir = fs.mkdtempSync(
       path.join(os.tmpdir(), 'daigirin-entry-config-test-'),
     )
+    fs.mkdirSync(path.join(tmpDir, 'pages'))
+    fs.writeFileSync(path.join(tmpDir, 'pages', 'preface.md'), '')
   })
 
   afterEach(() => {
@@ -155,7 +151,7 @@ describe('entry config utilities', () => {
       ].join('\n'),
     )
 
-    const result = getEntryConfigItems(configPath())
+    const result = getEntryConfigItems(configPath(), tmpDir)
     expect(result).toEqual([
       { type: 'generated', id: 'index', title: '', toc: false },
       { type: 'page', title: 'はじめに', file: 'pages/preface.md', toc: true },
@@ -169,7 +165,7 @@ describe('entry config utilities', () => {
       '- type: page\n  title: はじめに\n  file: pages/preface.md\n',
     )
 
-    const result = getEntryConfigItems(configPath())
+    const result = getEntryConfigItems(configPath(), tmpDir)
     expect(result).toEqual([
       { type: 'page', title: 'はじめに', file: 'pages/preface.md', toc: true },
     ])
@@ -215,7 +211,7 @@ describe('getArticleFiles の articles.yml の誤り', () => {
   let tmpDir: string
 
   beforeEach(() => {
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'daigirin-articles-warn-'))
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'daigirin-articles-error-'))
     fs.mkdirSync(path.join(tmpDir, 'articles'))
     for (const name of ['a.md', 'b.md', 'note.txt']) {
       fs.writeFileSync(path.join(tmpDir, 'articles', name), '')
@@ -236,26 +232,25 @@ describe('getArticleFiles の articles.yml の誤り', () => {
     expect(run('articles:\n  - b.md\n  - a.md\n')).toEqual(['b.md', 'a.md'])
   })
 
-  test('ないファイルは警告を出して除く', () => {
-    expect(run('- a.md\n- missing.md\n')).toEqual(['a.md'])
-    expect(warnings()).toEqual([
-      'Warning: articles.yml の missing.md が articles ディレクトリにないため、除きます。',
-    ])
-  })
-
-  test('.md でないファイルは警告を出して除く', () => {
-    expect(run('- note.txt\n- a.md\n')).toEqual(['a.md'])
-    expect(warnings()[0]).toContain('note.txt は .md ファイルではない')
-  })
-
-  test('重複したファイルは警告を出して 1 つにする', () => {
-    expect(run('- a.md\n- b.md\n- a.md\n')).toEqual(['a.md', 'b.md'])
-    expect(warnings()[0]).toContain('a.md が重複している')
-  })
-
-  test('有効なファイルがあれば警告を出さない', () => {
-    run('- a.md\n')
-    expect(warnings()).toEqual([])
+  test.each([
+    [
+      '.md でないファイル',
+      '- a.md\n- note.txt\n',
+      '2 番目: note.txt は .md ファイルではありません。',
+    ],
+    [
+      '重複したファイル',
+      '- a.md\n- b.md\n- a.md\n',
+      '3 番目: a.md が重複しています。',
+    ],
+    ['空の項目', "- a.md\n- ''\n", '2 番目: ファイル名を書いてください。'],
+    [
+      '配列でない内容',
+      'a.md\n',
+      '項目の配列（- で始まる行）、または articles: の下に項目の配列を書いてください。',
+    ],
+  ])('%sはエラーにする', (_, yaml, message) => {
+    expect(() => run(yaml)).toThrow(message)
   })
 
   test('YAML として読めない場合はエラーにする', () => {
@@ -269,7 +264,9 @@ describe('getEntryConfigItems の entry.yml の誤り', () => {
   let tmpDir: string
 
   beforeEach(() => {
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'daigirin-entry-warn-'))
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'daigirin-entry-error-'))
+    fs.mkdirSync(path.join(tmpDir, 'pages'))
+    fs.writeFileSync(path.join(tmpDir, 'pages', 'preface.md'), '')
   })
 
   afterEach(() => {
@@ -279,7 +276,7 @@ describe('getEntryConfigItems の entry.yml の誤り', () => {
   function run(yaml: string) {
     const configPath = path.join(tmpDir, 'entry.yml')
     fs.writeFileSync(configPath, yaml)
-    return getEntryConfigItems(configPath)
+    return getEntryConfigItems(configPath, tmpDir)
   }
 
   test('entries キーの配列も読む', () => {
@@ -288,18 +285,34 @@ describe('getEntryConfigItems の entry.yml の誤り', () => {
     ])
   })
 
-  test('ファイルがない場合は既定の構成を返し、警告を出さない', () => {
+  test('ファイルがない場合は既定の構成を返す', () => {
     expect(getEntryConfigItems(path.join(tmpDir, 'missing.yml'))).toEqual(
       DEFAULT_ENTRY_CONFIG,
     )
-    expect(warnings()).toEqual([])
+  })
+
+  test('項目が書かれていない（コメントだけの）場合は既定の構成を返す', () => {
+    expect(run('# コメントだけ\n')).toEqual(DEFAULT_ENTRY_CONFIG)
+  })
+
+  test('page の file は .html で書いても .md のファイルを探す', () => {
+    expect(
+      run('- type: page\n  title: はじめに\n  file: pages/preface.html\n'),
+    ).toEqual([
+      {
+        type: 'page',
+        title: 'はじめに',
+        file: 'pages/preface.html',
+        toc: true,
+      },
+    ])
   })
 
   test.each([
     [
       'type の綴りが違う',
       '- type: artciles\n',
-      'type は generated、page、articles のどれか',
+      'type は generated、page、articles のどれかにしてください（artciles）',
     ],
     ['type がない', '- toc: true\n', '（未指定）'],
     [
@@ -310,23 +323,29 @@ describe('getEntryConfigItems の entry.yml の誤り', () => {
     [
       'page の file がない',
       '- type: page\n  title: a\n',
-      'page には title と file',
+      'page には title と file を書いてください',
+    ],
+    [
+      'page の file のファイルがない',
+      '- type: page\n  title: a\n  file: pages/missing.md\n',
+      'page の file（pages/missing.md）がありません。',
     ],
     [
       '項目がオブジェクトでない',
       '- articles\n',
       'type などを持つ項目ではありません',
     ],
-  ])('%s項目は、何番目かと理由を警告して除く', (_, item, reason) => {
-    const result = run(`- type: articles\n${item}`)
-    expect(result).toEqual([{ type: 'articles', toc: true }])
-    expect(warnings()[0]).toContain('entry.yml の 2 番目の項目を除きます。')
-    expect(warnings()[0]).toContain(reason)
+  ])('%s場合は、何番目かと理由をエラーにする', (_, item, reason) => {
+    expect(() => run(`- type: articles\n${item}`)).toThrow(
+      `entry.yml の設定に誤りがあります。直してから、もう一度実行してください。\n- 2 番目: `,
+    )
+    expect(() => run(`- type: articles\n${item}`)).toThrow(reason)
   })
 
-  test('有効な項目がない場合は警告を出して既定の構成を返す', () => {
-    expect(run('- type: unknown\n')).toEqual(DEFAULT_ENTRY_CONFIG)
-    expect(warnings().at(-1)).toContain('既定の構成を使います')
+  test('配列でない内容はエラーにする', () => {
+    expect(() => run('type: articles\n')).toThrow(
+      'entries: の下に項目の配列を書いてください。',
+    )
   })
 
   test('YAML として読めない場合はエラーにする', () => {
@@ -341,6 +360,8 @@ describe('getBookEntries と getTocItems', () => {
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'daigirin-book-entries-'))
+    fs.mkdirSync(path.join(tmpDir, 'pages'))
+    fs.writeFileSync(path.join(tmpDir, 'pages', 'preface.md'), '')
     fs.mkdirSync(path.join(tmpDir, 'config'))
     fs.mkdirSync(path.join(tmpDir, 'articles'))
     for (const name of ['b.md', 'a.md']) {

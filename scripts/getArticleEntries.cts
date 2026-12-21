@@ -69,16 +69,49 @@ function isGeneratedId(value: unknown): value is GeneratedId {
   return GENERATED_IDS.includes(value as GeneratedId)
 }
 
-/** 設定の誤りを、ビルドを止めずに知らせる。 */
-function warn(message: string) {
-  console.warn(`Warning: ${message}`)
+/**
+ * 設定の誤りをまとめて 1 つのエラーにする。
+ * 誤りのある設定でビルドすると意図しない本ができるため、警告ではなくエラーにして止める。
+ */
+function throwConfigErrors(configName: string, errors: string[]) {
+  if (errors.length === 0) return
+  throw new Error(
+    [
+      `${configName} の設定に誤りがあります。直してから、もう一度実行してください。`,
+      ...errors.map((error: string) => `- ${error}`),
+    ].join('\n'),
+  )
+}
+
+/**
+ * 設定ファイルから項目の配列を取り出す。
+ * ファイルがない、または空（コメントだけ）のときは undefined を返す。
+ * 配列でも、key の配列を持つオブジェクトでもないときはエラーにする。
+ */
+function readConfigList(
+  configPath: string,
+  key: string,
+): unknown[] | undefined {
+  const parsed = readYamlFile(configPath)
+  if (parsed === undefined || parsed === null) {
+    return undefined
+  }
+  if (
+    !Array.isArray(parsed) &&
+    !(isRecord(parsed) && Array.isArray(parsed[key]))
+  ) {
+    throwConfigErrors(path.basename(configPath), [
+      `項目の配列（- で始まる行）、または ${key}: の下に項目の配列を書いてください。`,
+    ])
+  }
+  return getListFromYaml(parsed, key)
 }
 
 /**
  * articles.yml または articles ディレクトリから記事ファイルの一覧を取得します。
- * articles.yml が存在し、有効なエントリがある場合はその順番に従います。
- * 存在しない場合、または有効なエントリがない場合はアルファベット順で取得します。
- * articles.yml に書かれたファイルがないときや、.md でないときは、警告を出して除きます。
+ * articles.yml に記事が書かれている場合はその順番に従います。
+ * articles.yml がない場合、または記事が書かれていない（コメントだけの）場合はアルファベット順で取得します。
+ * articles.yml に書かれたファイルがない、.md でない、または重複しているときはエラーにします。
  * @returns 記事ファイル名の配列（articles ディレクトリからの相対パス）
  */
 function getArticleFiles(
@@ -91,28 +124,29 @@ function getArticleFiles(
 
   const configName = path.basename(articlesConfigPath)
   // 配列形式・articles キー形式の両方を受け付ける。
-  const listed = getListFromYaml(readYamlFile(articlesConfigPath), 'articles')
-    .map(toText)
-    .filter((file: string) => file !== '')
+  const listed = readConfigList(articlesConfigPath, 'articles') ?? []
 
-  const validFiles: string[] = []
-  for (const file of listed) {
-    if (!file.endsWith('.md')) {
-      warn(`${configName} の ${file} は .md ファイルではないため、除きます。`)
+  const files: string[] = []
+  const errors: string[] = []
+  listed.forEach((raw: unknown, index: number) => {
+    const file = toText(raw)
+    const position = `${index + 1} 番目`
+    if (file === '') {
+      errors.push(`${position}: ファイル名を書いてください。`)
+    } else if (!file.endsWith('.md')) {
+      errors.push(`${position}: ${file} は .md ファイルではありません。`)
     } else if (!fs.existsSync(path.join(articlesDir, file))) {
-      warn(
-        `${configName} の ${file} が articles ディレクトリにないため、除きます。`,
-      )
-    } else if (validFiles.includes(file)) {
-      warn(
-        `${configName} に ${file} が重複しているため、2 つ目以降を除きます。`,
-      )
+      errors.push(`${position}: ${file} が articles ディレクトリにありません。`)
+    } else if (files.includes(file)) {
+      errors.push(`${position}: ${file} が重複しています。`)
     } else {
-      validFiles.push(file)
+      files.push(file)
     }
-  }
-  if (validFiles.length > 0) {
-    return validFiles
+  })
+  throwConfigErrors(configName, errors)
+
+  if (files.length > 0) {
+    return files
   }
 
   return fs
@@ -178,34 +212,40 @@ function normalizeEntryConfigItem(
 
 /**
  * entry.yml から本全体の entry 設定を読み込みます。
- * 不正な項目は警告を出して除きます。有効な項目がないときは既定の構成を返します。
+ * entry.yml がない、または項目が書かれていない（コメントだけの）ときは既定の構成を返します。
+ * 不正な項目や、page の file がないときはエラーにします。
+ * @param manuscriptsDir page の file を探すディレクトリ。既定は entry.yml の 2 つ上（book/manuscripts）
  */
 function getEntryConfigItems(
   configPath: string = getManuscriptsPaths().entryConfigPath,
+  manuscriptsDir: string = path.dirname(path.dirname(configPath)),
 ): EntryConfigItem[] {
-  const parsed = readYamlFile(configPath)
-  if (parsed === undefined) {
+  // ルート配列と entries 配列のどちらでも読み込めるようにする。
+  const listed = readConfigList(configPath, 'entries')
+  if (listed === undefined || listed.length === 0) {
     return DEFAULT_ENTRY_CONFIG
   }
 
-  const configName = path.basename(configPath)
-  // ルート配列と entries 配列のどちらでも読み込めるようにする。
   const normalized: EntryConfigItem[] = []
-  getListFromYaml(parsed, 'entries').forEach((raw: unknown, index: number) => {
+  const errors: string[] = []
+  listed.forEach((raw: unknown, index: number) => {
+    const position = `${index + 1} 番目`
     const result = normalizeEntryConfigItem(raw)
     if ('error' in result) {
-      warn(
-        `${configName} の ${index + 1} 番目の項目を除きます。${result.error}。`,
-      )
+      errors.push(`${position}: ${result.error}。`)
       return
     }
-    normalized.push(result.item)
+    const { item } = result
+    if (
+      item.type === 'page' &&
+      !fs.existsSync(path.join(manuscriptsDir, toEntryFilePath(item.file)))
+    ) {
+      errors.push(`${position}: page の file（${item.file}）がありません。`)
+      return
+    }
+    normalized.push(item)
   })
-
-  if (normalized.length === 0) {
-    warn(`${configName} に有効な項目がないため、既定の構成を使います。`)
-    return DEFAULT_ENTRY_CONFIG
-  }
+  throwConfigErrors(path.basename(configPath), errors)
 
   return normalized
 }
