@@ -377,6 +377,14 @@ articles_toc: |
 make lint
 ```
 
+### PR で確かめる
+
+PR で原稿（`book/manuscripts/` の Markdown）を変更すると、GitHub Actions が変更した原稿を textlint にかけます（[textlint-on-pr.yml](.github/workflows/textlint-on-pr.yml)）。
+
+- 指摘は、PR の「Files changed」の該当する行に注釈で表示されます。注釈は表示される数に上限があるため、すべての指摘は、ワークフローの実行結果のページ（Summary）に表で出ます。
+- textlint の使用は任意のため、指摘があっても CI は失敗しません。直すかどうかは著者が決めてください。
+- `.textlintignore` に書いたファイルは対象外です。
+
 ### VS Code + Node.js で実行する
 
 ローカルに Node.js 環境がある場合は、VS Code のプラグイン `taichi.vscode-textlint` を導入することで、ファイル保存時に textlint が実行されます。
