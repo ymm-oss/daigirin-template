@@ -8,6 +8,7 @@
   "scripts": {
     "lint": "textlint ./book/manuscripts/",
     "start": "run-s build open",
+    "preview": "run-s generate _preview",
     "generate": "node ./scripts/generate-manuscripts.cts",
     "edit": "run-s generate _prepare:edit",
     "edit:force": "run-s generate _prepare:edit:force",
@@ -17,6 +18,7 @@
     "_prepare:edit": "node ./scripts/prepare-editable-manuscripts.cts",
     "_prepare:edit:force": "node ./scripts/prepare-editable-manuscripts.cts --force",
     "_build:ebook": "cd ./book/ && vivliostyle build",
+    "_preview": "cd ./book/ && vivliostyle preview",
     "_build:press": "cd ./book/ && vivliostyle build --config vivliostyle.config.press.js",
     "_postprocess:press": "node ./scripts/remove-pdf-links.ts",
     "_outline:press": "node ./scripts/outline-press-pdf.ts",
