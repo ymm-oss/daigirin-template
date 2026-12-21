@@ -109,8 +109,10 @@ pdf_press:
 verify:
 	$(MAKE) pdf
 	$(NODE_RUN) node ./scripts/check-text-size.ts
+	$(NODE_RUN) node ./scripts/check-missing-glyphs.ts ./book/output/ebook.pdf
 	$(MAKE) pdf_press
 	$(NODE_RUN) node ./scripts/check-press-pdf.ts
+	$(NODE_RUN) node ./scripts/check-missing-glyphs.ts ./book/output/press.pdf
 
 # Ghostscript は Vivliostyle CLI のイメージに入っているものを使う（press-ready の依存として同梱されている）
 .PHONY: pdf_press_outline
