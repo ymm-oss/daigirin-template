@@ -35,6 +35,18 @@ make cover
 
 結合後の PDF に質の問題がある場合や、表紙画像がリポジトリ管理できない場合は、手動で結合（Acrobat Pro で PDF に画像を挿入するなど）してください。
 
+### PR を出す前に確かめる
+
+次のコマンドで、電子版と印刷入稿用の PDF を作り、PR の CI と同じ検査（縮めすぎて読めない図の文字と、印刷入稿用 PDF の検査）をします。CI で失敗してから直す手間を減らせます。
+
+```shell
+make verify
+# ローカルの Node.js の場合
+yarn verify
+```
+
+検査に失敗すると、そこで止まり、失敗した理由を表示します。
+
 ### PR で作られる PDF
 
 PR を作成・更新すると、GitHub Actions が電子版と印刷入稿用の PDF を作り、PR にダウンロードのリンクと印刷入稿用 PDF の検査の結果をコメントします。
@@ -422,6 +434,7 @@ Node.js 24 以降では、scripts 配下の TypeScript ファイルも Node の�
 - `yarn check:press` : プレス版の pdf がモノクロ印刷の入稿に使えるかを検査する
 - `yarn check:press:outline` : 文字をアウトライン化したプレス版の pdf を検査する
 - `yarn check:text-size` : 電子版 pdf に、縮めすぎて読めない図の文字（4pt 未満）がないかを確かめる
+- `yarn verify` : 電子版とプレス版の pdf を生成して、CI と同じ検査をする（`make verify` 相当）
 - `yarn cover` : 電子版 pdf と表紙画像を結合する（`make cover` 相当）
 - `yarn open` : pdf を開く（`make open` 相当）
 - `yarn clean` : 生成した pdf と自動生成ファイルを削除（`make clean_pdf` 相当。`make clean` は、さらに node_modules と Docker イメージも削除します）
