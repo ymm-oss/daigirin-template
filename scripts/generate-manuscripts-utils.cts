@@ -210,6 +210,27 @@ function generateIndex(
 }
 
 /**
+ * 書いた改行のとおりに改行されるよう、改行を <br> にする（版の履歴やプロフィール）。
+ * Markdown では 1 つの改行は空白と同じになり、複数行で書いても 1 行につながってしまうため。
+ * 空行は段落の区切りとして残す。
+ * すでに行末に <br> やスペース 2 つを書いていても、改行が二重にならないよう取り除いてからつなぐ。
+ */
+function toHardLineBreaks(text: string) {
+  return text
+    .trim()
+    .split(/\r?\n(?:[ \t]*\r?\n)+/)
+    .map((paragraph: string) =>
+      paragraph
+        .split(/\r?\n/)
+        .map((line: string) =>
+          line.replace(/(?:\s*<br\s*\/?>)+\s*$/i, '').trimEnd(),
+        )
+        .join('<br>\n'),
+    )
+    .join('\n\n')
+}
+
+/**
  * 著者ごとに記事タイトルをまとめる。著者の順番は最初の記事の順番にする。
  * profile は、その著者の記事のうち最初の空でない値を使う。著者のない記事は除く。
  */
@@ -251,7 +272,9 @@ function generateAuthors(
             author,
             title:
               titles.length > 0 ? titles.join('、') : AUTHORS_FALLBACK_TITLE,
-            profile: profile || AUTHORS_FALLBACK_PROFILE,
+            profile: profile
+              ? toHardLineBreaks(profile)
+              : AUTHORS_FALLBACK_PROFILE,
           }),
           '',
         ])
@@ -266,21 +289,6 @@ function generateAuthors(
     '</section>',
     '',
   ].join('\n')
-}
-
-/**
- * 版の履歴の改行を、Markdown でも改行されるよう <br> にする。
- * Markdown では 1 つの改行は空白と同じになり、版の履歴が 1 行につながってしまうため。
- * すでに行末に <br> やスペース 2 つを書いていても、改行が二重にならないよう取り除いてからつなぐ。
- */
-function toEditionHistoryLines(editionHistory: string) {
-  return editionHistory
-    .trim()
-    .split(/\r?\n/)
-    .map((line: string) =>
-      line.replace(/(?:\s*<br\s*\/?>)+\s*$/i, '').trimEnd(),
-    )
-    .join('<br>\n')
 }
 
 /**
@@ -314,7 +322,7 @@ function generateColophon(
     '',
     `## ${book.title}`,
     '',
-    toEditionHistoryLines(book.editionHistory),
+    toHardLineBreaks(book.editionHistory),
     '',
     '---',
     '',
@@ -343,6 +351,7 @@ module.exports = {
   readArticle,
   applyTemplate,
   escapeLinkText,
+  toHardLineBreaks,
   getArticlesTocLabel,
   groupArticlesByAuthor,
   generateIndex,

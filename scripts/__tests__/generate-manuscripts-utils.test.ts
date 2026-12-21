@@ -24,6 +24,7 @@ const {
   readArticle,
   applyTemplate,
   escapeLinkText,
+  toHardLineBreaks,
   getArticlesTocLabel,
   groupArticlesByAuthor,
   generateIndex,
@@ -41,6 +42,7 @@ const {
   readArticle: (file: string, content: string) => Article
   applyTemplate: (template: string, values: Record<string, string>) => string
   escapeLinkText: (text: string) => string
+  toHardLineBreaks: (text: string) => string
   getArticlesTocLabel: (article: Article, articlesToc: string) => string
   groupArticlesByAuthor: (
     articles: Article[],
@@ -390,7 +392,37 @@ describe('generateIndex', () => {
   })
 })
 
+describe('toHardLineBreaks', () => {
+  test('改行を <br> にし、前後の空白行は取り除く', () => {
+    expect(toHardLineBreaks('\n1 行目\n2 行目\n')).toBe('1 行目<br>\n2 行目')
+  })
+
+  test('空行は段落の区切りとして残す', () => {
+    expect(toHardLineBreaks('a\nb\n\n  \nc\r\nd')).toBe('a<br>\nb\n\nc<br>\nd')
+  })
+
+  test('行末の <br> やスペース 2 つを取り除き、改行を二重にしない', () => {
+    expect(toHardLineBreaks('a<br>\nb <BR />\nc  \nd')).toBe(
+      'a<br>\nb<br>\nc<br>\nd',
+    )
+  })
+
+  test('1 行だけのときはそのまま返す', () => {
+    expect(toHardLineBreaks('初版')).toBe('初版')
+  })
+})
+
 describe('generateAuthors', () => {
+  test('profile の改行を <br> にし、書いた改行のとおりに改行する', () => {
+    const result = generateAuthors(
+      [article({ profile: '1 行目の自己紹介です。\n2 行目の自己紹介です。' })],
+      book(),
+    )
+    expect(result).toContain(
+      '\n\n1 行目の自己紹介です。<br>\n2 行目の自己紹介です。\n',
+    )
+  })
+
   test('著者のセクションを生成する', () => {
     const result = generateAuthors([article({ profile: '自己紹介文' })], book())
     expect(result).toContain('### 著者名（記事タイトル）\n\n自己紹介文')
