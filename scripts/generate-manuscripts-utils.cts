@@ -269,6 +269,21 @@ function generateAuthors(
 }
 
 /**
+ * 版の履歴の改行を、Markdown でも改行されるよう <br> にする。
+ * Markdown では 1 つの改行は空白と同じになり、版の履歴が 1 行につながってしまうため。
+ * すでに行末に <br> やスペース 2 つを書いていても、改行が二重にならないよう取り除いてからつなぐ。
+ */
+function toEditionHistoryLines(editionHistory: string) {
+  return editionHistory
+    .trim()
+    .split(/\r?\n/)
+    .map((line: string) =>
+      line.replace(/(?:\s*<br\s*\/?>)+\s*$/i, '').trimEnd(),
+    )
+    .join('<br>\n')
+}
+
+/**
  * colophon.md（奥付ページ）本文を生成する。
  * 設定値が未指定の項目は、loadBookConfig が既定値で補完している。
  */
@@ -299,7 +314,7 @@ function generateColophon(
     '',
     `## ${book.title}`,
     '',
-    book.editionHistory,
+    toEditionHistoryLines(book.editionHistory),
     '',
     '---',
     '',

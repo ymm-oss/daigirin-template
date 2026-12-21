@@ -442,6 +442,24 @@ describe('generateColophon', () => {
     expect(result).toContain('第2版')
   })
 
+  test('edition_history の改行を <br> にし、1 行につながらないようにする', () => {
+    const result = generateColophon(
+      book({ editionHistory: '2023年5月15日 初版\n2023年6月15日 第二版\n' }),
+    )
+    expect(result).toContain(
+      '\n2023年5月15日 初版<br>\n2023年6月15日 第二版\n\n---',
+    )
+  })
+
+  test('行末に <br> やスペース 2 つを書いていても、改行を二重にしない', () => {
+    const result = generateColophon(
+      book({
+        editionHistory: '初版<br>\r\n2刷 <BR />\n第二版  \n第二版2刷',
+      }),
+    )
+    expect(result).toContain('初版<br>\n2刷<br>\n第二版<br>\n第二版2刷\n')
+  })
+
   test('copyright_year を © 表示に含める', () => {
     const result = generateColophon(book({ copyrightYear: '2025' }))
     expect(result).toContain('© 2025 発行者')
