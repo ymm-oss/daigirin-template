@@ -176,7 +176,7 @@ profile: 著者の自己紹介文
 ---
 ```
 
-`profile` は YAML ブロックスカラー `|` で複数行で記述できます。改行は文末にスペース２つか `<br>` タグを設定してください。
+`profile` は YAML ブロックスカラー `|` で複数行で記述できます。書いた改行のとおりに、著者紹介でも改行します。空行を入れると段落を分けます。
 
 ```yaml
 profile: |
@@ -317,7 +317,7 @@ profile_template: |
 
 奥付（`generated/colophon.md`）の見出しと著作権表示には、[book/manuscripts/config/book.yml](book/manuscripts/config/book.yml) の `title` と `author` を使います。そのほか、次の項目を設定できます。
 
-- `edition_history`: 版の履歴（自由文）。YAML ブロックスカラー `|` で複数行を書けます。`profile` と同じく、改行するには文末にスペース２つか `<br>` タグを設定してください。省略したときは「初版」です。
+- `edition_history`: 版の履歴（自由文）。YAML ブロックスカラー `|` で複数行を書けます。書いた改行のとおりに、奥付でも改行します。省略したときは「初版」です。
 - `colophon_rows`: 奥付の行（`label` と `value` の組みの配列）。行を自由に追加・変更・削除できます。
 - `copyright_year`: 著作権表示の年（例: `2023`）。`© 2023 著者` のように出力します。空のときは年を出しません。
 
@@ -325,7 +325,7 @@ profile_template: |
 
 ```yaml
 edition_history: |
-  2023年5月15日 初版<br>
+  2023年5月15日 初版
   2023年6月15日 第二版
 colophon_rows:
   - label: 発行
