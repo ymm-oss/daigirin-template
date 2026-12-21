@@ -132,8 +132,24 @@ book/manuscripts/
 
 ### 記事の追加
 
-1. [book/manuscripts/articles](book/manuscripts/articles) ディレクトリ内に、拡張子 `.md` の Markdown ファイルを作成します。
+1. [book/manuscripts/articles](book/manuscripts/articles) ディレクトリ内に、拡張子 `.md` の Markdown ファイルを作成します。次のコマンドで、front matter を書いたひな形を作れます（下の「記事のひな形を作る」を参照）。
 2. PDF ビルド時に `articles/` ディレクトリ内の Markdown ファイルが自動的に検出されます。[book/vivliostyle.config.js](book/vivliostyle.config.js) を手動で編集する必要はありません。ただし、`config/articles.yml` に記事を並べている場合は、そこに新しいファイル名も書き足してください（「記事の順番の制御」を参照）。
+
+#### 記事のひな形を作る
+
+次のコマンドで、`articles/your_chapter.md`（front matter を書いたひな形）と、画像を置くディレクトリ `articles/images_your_chapter/` を作ります。
+
+```shell
+yarn new:article your_chapter
+# タイトルと著者名も指定できます
+yarn new:article your_chapter --title "記事のタイトル" --author "著者名"
+# Docker の場合
+make new_article name=your_chapter
+```
+
+- ファイル名には、英数字、ハイフン（`-`）、アンダースコア（`_`）だけを使えます。
+- 同じ名前の記事がすでにあるときは、上書きせずにエラーにします。
+- `config/articles.yml` に記事を並べているときは、その末尾に新しいファイル名を書き足します。ファイル名を書いていない（コメントだけの）ときは、書き足さなくても本に入ります。
 
 ### front matter
 
@@ -396,6 +412,7 @@ Node.js 24 以降では、scripts 配下の TypeScript ファイルも Node の�
 - `yarn start` : pdf を生成して開く（`make run` 相当）
 - `yarn preview` : ブラウザで組版をプレビューする（次の節）
 - `yarn generate` : 原稿ファイルを自動生成（`make generate` 相当）
+- `yarn new:article <ファイル名>` : 新しい記事のひな形を作る（`make new_article name=<ファイル名>` 相当）
 - `yarn edit` : 手動編集用に自動生成ファイルを `edited/` にコピー（`make edit` 相当）
 - `yarn edit:force` : `edited/` のファイルを上書きして、自動生成ファイルをコピーし直す（`make edit_force` 相当）
 - `yarn lint` : textlint を実行（`make lint` 相当）

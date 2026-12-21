@@ -75,6 +75,11 @@ install_node_modules:
 generate: install_node_modules
 	$(NODE_RUN) node ./scripts/generate-manuscripts.cts
 
+.PHONY: new_article
+## 新しい記事のひな形を作る（make new_article name=記事のファイル名）
+new_article: install_node_modules
+	$(NODE_RUN) node ./scripts/new-article.cts $(name)
+
 .PHONY: edit
 ## 自動生成ファイルを edited/ へコピーする
 edit: generate
