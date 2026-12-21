@@ -394,6 +394,7 @@ Node.js 24 以降では、scripts 配下の TypeScript ファイルも Node の�
 ### 実行
 
 - `yarn start` : pdf を生成して開く（`make run` 相当）
+- `yarn preview` : ブラウザで組版をプレビューする（次の節）
 - `yarn generate` : 原稿ファイルを自動生成（`make generate` 相当）
 - `yarn edit` : 手動編集用に自動生成ファイルを `edited/` にコピー（`make edit` 相当）
 - `yarn edit:force` : `edited/` のファイルを上書きして、自動生成ファイルをコピーし直す（`make edit_force` 相当）
@@ -408,6 +409,17 @@ Node.js 24 以降では、scripts 配下の TypeScript ファイルも Node の�
 - `yarn open` : pdf を開く（`make open` 相当）
 - `yarn clean` : 生成した pdf と自動生成ファイルを削除（`make clean_pdf` 相当。`make clean` は、さらに node_modules と Docker イメージも削除します）
 - `yarn clean:edited` : 手動編集用の `edited/` を削除（`make clean_edited` 相当）
+
+### プレビュー
+
+次のコマンドで、PDF を作らずに、ブラウザ（Vivliostyle Viewer）で組版を確かめられます。原稿を保存すると、プレビューに反映されます。終わるときは Ctrl+C を押します。
+
+```shell
+yarn preview
+```
+
+- 目次・著者紹介・奥付（自動生成ファイル）は、起動したときに 1 回だけ作ります。記事の追加や front matter、`book.yml`・`entry.yml`・`articles.yml` を変えたときは、止めてから起動し直してください。
+- PDF と細部が異なることがあります。入稿の前には、`yarn build` で作った PDF を確かめてください。
 
 ## セキュリティ対策
 
