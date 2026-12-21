@@ -228,6 +228,12 @@ yarn edit
 
 `edited/index.md` などが存在する場合、PDF ビルド時は `generated/` より `edited/` が優先されるため、再生成とのコンフリクトを避けられます。
 
+`yarn edit` は、`edited/` にすでにあるファイルを上書きしません。記事や `book.yml` を変えたあとで、手動編集したファイルを捨てて作り直したいときは、次のコマンドで上書きします。
+
+```shell
+yarn edit:force
+```
+
 ### entry.yml の構成設定
 
 本の構成順（`vivliostyle.config.js` の `entry`）は [book/manuscripts/config/entry.yml](book/manuscripts/config/entry.yml) で定義します。
@@ -368,6 +374,7 @@ Node.js 24 以降では、scripts 配下の TypeScript ファイルも Node の�
 - `yarn start` : pdf を生成して開く（`make run` 相当）
 - `yarn generate` : 原稿ファイルを自動生成（`make generate` 相当）
 - `yarn edit` : 手動編集用に自動生成ファイルを `edited/` にコピー（`make edit` 相当）
+- `yarn edit:force` : `edited/` のファイルを上書きして、自動生成ファイルをコピーし直す（`make edit_force` 相当）
 - `yarn lint` : textlint を実行（`make lint` 相当）
 - `yarn build` : pdf を生成（`make pdf` 相当）
 - `yarn build:press` : プレス版の pdf を生成（`make pdf_press` 相当）
