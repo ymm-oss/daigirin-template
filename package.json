@@ -28,6 +28,7 @@
     "check:press:outline": "node ./scripts/check-press-pdf.ts ./book/output/press-outline.pdf --outlined",
     "check:text-size": "node ./scripts/check-text-size.ts",
     "test": "vitest run",
+    "typecheck": "tsc -p .",
     "check": "biome check",
     "check-write": "biome check --write"
   },

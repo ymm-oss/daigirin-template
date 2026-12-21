@@ -98,6 +98,7 @@ curl -fsSL https://repo.yarnpkg.com/install | bash  # Yarn Switch を入れる�
 yarn install
 
 yarn test         # Vitest で scripts のテストを実行
+yarn typecheck    # tsc で scripts の型を検査（Node.js は型を見ずに実行するため）
 yarn check        # Biome でリントとフォーマットを確認
 yarn check-write  # Biome で自動修正
 yarn lint         # textlint で原稿を校正
