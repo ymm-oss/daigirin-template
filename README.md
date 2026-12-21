@@ -42,6 +42,7 @@ PR を作成・更新すると、GitHub Actions が電子版と印刷入稿用�
 - PDF の作成と検査: [build-and-attach-pdf-on-pr.yml](.github/workflows/build-and-attach-pdf-on-pr.yml)（PR の作成・更新で起動）
 - PR へのコメント: [comment-pdf-on-pr.yml](.github/workflows/comment-pdf-on-pr.yml)（PDF の作成が終わると起動）
 - 電子版 PDF に、縮めすぎて読めない図の文字（4pt 未満）があれば、CI を失敗させます（「図の大きさ」を参照）。
+- 電子版と印刷入稿用の PDF に、フォントに字形がなく豆腐（□）で表示される文字があれば、CI を失敗させます（「Mermaid の図」を参照）。リリースの CI でも確かめ、見つかったらリリースは作られません。
 
 #### フォークからの PR で CI を動かす
 
@@ -173,6 +174,7 @@ flowchart TD
   3. OS に入っている Google Chrome や Chromium
 - どれも見つからないとビルドに失敗します。その場合は、`yarn playwright install chromium-headless-shell` で Playwright のブラウザを入れてください。
 - 図の文字は、本文と同じ Noto Sans JP で描きます。図は SVG の画像として埋め込むため、本文の Web フォントを使えず、OS のフォントで描かれます。そのため Linux（GitHub Actions や Docker）では、テーマに同梱の Noto Sans JP を OS のフォントとして足しています（[book/fonts.conf](book/fonts.conf)）。macOS などで Noto Sans JP を入れていないときは、OS のゴシック体で描かれます。
+- 図や本文に、フォントに字形がなく豆腐（□）で表示される文字があると、`yarn check:glyphs` がエラーにします（[scripts/check-missing-glyphs.ts](scripts/check-missing-glyphs.ts)）。PR とリリースの CI でも確かめます。
 
 ### 図の大きさ
 
@@ -381,6 +383,7 @@ Node.js 24 以降では、scripts 配下の TypeScript ファイルも Node の�
 - `yarn build:press` : プレス版の pdf を生成（`make pdf_press` 相当）
 - `yarn check:press` : プレス版の pdf がモノクロ印刷の入稿に使えるかを検査する
 - `yarn check:text-size` : 電子版 pdf に、縮めすぎて読めない図の文字（4pt 未満）がないかを確かめる
+- `yarn check:glyphs` : pdf に、豆腐（□）で表示される文字がないかを確かめる（既定は電子版。引数で pdf のパスを指定できる）
 - `yarn cover` : 電子版 pdf と表紙画像を結合する（`make cover` 相当）
 - `yarn open` : pdf を開く（`make open` 相当）
 - `yarn clean` : 生成ファイルをすべて削除（`make clean` 相当）

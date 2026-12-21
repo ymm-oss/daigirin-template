@@ -72,6 +72,7 @@ jobs:
           }
           check_conclusion="$(step_conclusion "Check press PDF")"
           text_size_conclusion="$(step_conclusion "Check text size")"
+          glyphs_conclusion="$(step_conclusion "Check missing glyphs")"
 
           artifacts_url="https://github.com/${REPO}/actions/runs/${RUN_ID}/artifacts"
           if [ -n "${press_id}" ]; then
@@ -86,10 +87,17 @@ jobs:
             press_check="❌ 検査に合格していません。ワークフローのログを確認してください"
           fi
 
-          if [ "${text_size_conclusion}" = "success" ]; then
-            ebook_check="✅ 図の文字の大きさの検査に合格しました"
+          ebook_problems=""
+          if [ "${text_size_conclusion}" != "success" ]; then
+            ebook_problems="縮めすぎて読めない図の文字があります。"
+          fi
+          if [ "${glyphs_conclusion}" != "success" ]; then
+            ebook_problems="${ebook_problems}豆腐（□）で表示される文字があります。"
+          fi
+          if [ -z "${ebook_problems}" ]; then
+            ebook_check="✅ 図の文字の大きさと豆腐の検査に合格しました"
           else
-            ebook_check="❌ 縮めすぎて読めない図の文字があります。ワークフローのログを確認して、図を直してください"
+            ebook_check="❌ ${ebook_problems}ワークフローのログを確認してください"
           fi
 
           {

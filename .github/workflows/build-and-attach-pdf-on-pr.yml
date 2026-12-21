@@ -106,3 +106,17 @@ jobs:
       - name: Check text size
         if: ${{ !cancelled() }}
         run: yarn check:text-size "${PDF_PATH}"
+
+      # フォントに字形がなく、豆腐（□）で表示される文字がある PDF は本として致命的なため、エラーにする。
+      # Mermaid の図は OS のフォントで描かれるため、日本語のフォントがない環境で作ると図の日本語が豆腐になる。
+      # 印刷入稿用 PDF も、図を描き直して作るため、両方を確かめる。片方が失敗しても、もう片方も確かめる。
+      # 手順の名前は、comment-pdf-on-pr.yml がコメントを作るときに参照するため、変えるときは両方を直す。
+      - name: Check missing glyphs
+        if: ${{ !cancelled() }}
+        run: |
+          status=0
+          yarn check:glyphs "${PDF_PATH}" || status=1
+          if [ -f "${PRESS_PDF_PATH}" ]; then
+            yarn check:glyphs "${PRESS_PDF_PATH}" || status=1
+          fi
+          exit "${status}"

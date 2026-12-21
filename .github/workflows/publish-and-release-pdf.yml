@@ -70,6 +70,10 @@ jobs:
       - name: Check text size
         run: yarn check:text-size "${EBOOK_PDF_PATH}"
 
+      # 豆腐（□）で表示される文字がある電子版 PDF をリリースに添付しないよう、失敗したらリリースを作らない。
+      - name: Check missing glyphs in ebook
+        run: yarn check:glyphs "${EBOOK_PDF_PATH}"
+
       # vivliostyle-cli コンテナ（UID 1000）が book/ に書き込めるようにする
       - name: Fix workspace ownership for vivliostyle container
         run: sudo chown -R 1000:1000 ${{ github.workspace }}/book
@@ -87,6 +91,10 @@ jobs:
       # 問題のある PDF をリリースに添付しないよう、失敗したらリリースを作らない。
       - name: Check press PDF
         run: yarn check:press "${PRESS_PDF_PATH}"
+
+      # 印刷入稿用 PDF は Docker で図を描き直して作るため、豆腐がないかも確かめる。
+      - name: Check missing glyphs in press PDF
+        run: yarn check:glyphs "${PRESS_PDF_PATH}"
 
       # 文字をアウトライン化した印刷入稿用 PDF を、検査に合格した press.pdf から作る。
       # Ghostscript は Vivliostyle CLI のイメージに入っているものを使う（Docker コンテナ内 UID 1000 で実行）。
