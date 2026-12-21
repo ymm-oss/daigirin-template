@@ -27,7 +27,7 @@ make run
 
 ### 電子版 PDF に表紙画像を追加する
 
-表紙画像をプロジェクト内の `book/cover/cover.png` に保存している場合は、電子版 PDF と表紙画像の結合をコマンドで実行できます。次のコマンドで、表紙画像を結合した PDF `output/ebook_covered.pdf` を生成します。なお、電子版 PDF は事前に生成しておいてください。
+表紙画像をプロジェクト内の `book/cover/cover.png` に保存している場合は、電子版 PDF と表紙画像の結合をコマンドで実行できます。次のコマンドで、表紙画像を結合した PDF `book/output/ebook_covered.pdf` を生成します。なお、電子版 PDF は事前に生成しておいてください。
 
 ```shell
 make cover
@@ -133,7 +133,7 @@ book/manuscripts/
 ### 記事の追加
 
 1. [book/manuscripts/articles](book/manuscripts/articles) ディレクトリ内に、拡張子 `.md` の Markdown ファイルを作成します。
-2. PDF ビルド時に `articles/` ディレクトリ内の Markdown ファイルが自動的に検出されます。[book/vivliostyle.config.js](book/vivliostyle.config.js) を手動で編集する必要はありません。
+2. PDF ビルド時に `articles/` ディレクトリ内の Markdown ファイルが自動的に検出されます。[book/vivliostyle.config.js](book/vivliostyle.config.js) を手動で編集する必要はありません。ただし、`config/articles.yml` に記事を並べている場合は、そこに新しいファイル名も書き足してください（「記事の順番の制御」を参照）。
 
 ### front matter
 
@@ -189,8 +189,8 @@ Vivliostyle は、1 ページより高い図を、ページからはみ出た部
 
 ### 記事の順番の制御
 
-- **`config/articles.yml` が存在する場合**: そのファイルに記載されたファイル名の順番で記事が設定されます。
-- **`config/articles.yml` を削除した場合**: `articles/` ディレクトリ内のファイルがアルファベット順で自動設定されます。
+- **`config/articles.yml` にファイル名を書いた場合**: そのファイルに記載されたファイル名の順番で記事が設定されます。書かれていない記事は本に入らないため、記事を追加したら、ここにもファイル名を書き足してください。
+- **`config/articles.yml` を削除した場合、またはファイル名を書いていない（コメントだけの）場合**: `articles/` ディレクトリ内のファイルがアルファベット順で自動設定されます。テンプレートの `config/articles.yml` は、コメントだけの状態です。
 
 `config/articles.yml` に書いたファイルが `articles/` にない、`.md` ではない、または重複しているときは、意図しない本ができないよう、ビルドや `yarn generate` をエラーで止めます。エラーのメッセージに、何番目の項目がなぜ誤りかが出ます。
 
@@ -244,7 +244,7 @@ yarn edit:force
 - `page`: 任意ページ（`title` と `file` が必要）
 - `articles`: 記事一覧（`articles.yml` または `articles/` の自動検出）
 
-`toc` フィールドで「目次ページ（generated/index.md）に表示する・しない」を制御できます。
+`toc` フィールドで「目次ページ（generated/index.md）に表示する・しない」を制御できます。省略したときは `true`（表示する）です。
 
 `type` の綴りが違う、`page` に `title` や `file` がない、`file` のファイルがないなど、正しくない項目があるときは、何番目の項目かと理由を出して、ビルドや `yarn generate` をエラーで止めます。`entry.yml` がないときや、項目が書かれていない（コメントだけの）ときは、下の例と同じ既定の構成を使います。
 
@@ -283,6 +283,28 @@ profile_template: |
   ### {author}（{title}）
 
   {profile}
+```
+
+### 奥付の設定
+
+奥付（`generated/colophon.md`）の見出しと著作権表示には、[book/manuscripts/config/book.yml](book/manuscripts/config/book.yml) の `title` と `author` を使います。そのほか、次の項目を設定できます。
+
+- `edition_history`: 版の履歴（自由文）。YAML ブロックスカラー `|` で複数行を書けます。`profile` と同じく、改行するには文末にスペース２つか `<br>` タグを設定してください。省略したときは「初版」です。
+- `colophon_rows`: 奥付の行（`label` と `value` の組みの配列）。行を自由に追加・変更・削除できます。
+- `copyright_year`: 著作権表示の年（例: `2023`）。`© 2023 著者` のように出力します。空のときは年を出しません。
+
+`colophon_rows` の `label` と `value` は、HTML として書き出します（エスケープしません）。そのため、電子版でリンクにしたい連絡先などは、`<a>` タグで書けます。`<` や `&` を文字として出したいときは、`&lt;` や `&amp;` と書いてください。
+
+```yaml
+edition_history: |
+  2023年5月15日 初版<br>
+  2023年6月15日 第二版
+colophon_rows:
+  - label: 発行
+    value: ゆめみより製作委員会
+  - label: 連絡先
+    value: <a href="https://x.com/yumemiinc">https://x.com/yumemiinc</a>
+copyright_year: 2023
 ```
 
 ### 目次の記事表示テンプレート
@@ -378,11 +400,14 @@ Node.js 24 以降では、scripts 配下の TypeScript ファイルも Node の�
 - `yarn lint` : textlint を実行（`make lint` 相当）
 - `yarn build` : pdf を生成（`make pdf` 相当）
 - `yarn build:press` : プレス版の pdf を生成（`make pdf_press` 相当）
+- `yarn build:press:outline` : 文字をアウトライン化したプレス版の pdf を生成（`make pdf_press_outline` 相当。Ghostscript が必要）
 - `yarn check:press` : プレス版の pdf がモノクロ印刷の入稿に使えるかを検査する
+- `yarn check:press:outline` : 文字をアウトライン化したプレス版の pdf を検査する
 - `yarn check:text-size` : 電子版 pdf に、縮めすぎて読めない図の文字（4pt 未満）がないかを確かめる
 - `yarn cover` : 電子版 pdf と表紙画像を結合する（`make cover` 相当）
 - `yarn open` : pdf を開く（`make open` 相当）
-- `yarn clean` : 生成ファイルをすべて削除（`make clean` 相当）
+- `yarn clean` : 生成した pdf と自動生成ファイルを削除（`make clean_pdf` 相当。`make clean` は、さらに node_modules と Docker イメージも削除します）
+- `yarn clean:edited` : 手動編集用の `edited/` を削除（`make clean_edited` 相当）
 
 ## セキュリティ対策
 
