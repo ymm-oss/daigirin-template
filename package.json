@@ -10,6 +10,7 @@
     "start": "run-s build open",
     "preview": "run-s generate _preview",
     "generate": "node ./scripts/generate-manuscripts.cts",
+    "new:article": "node ./scripts/new-article.cts",
     "edit": "run-s generate _prepare:edit",
     "edit:force": "run-s generate _prepare:edit:force",
     "build": "run-s generate _build:ebook",
