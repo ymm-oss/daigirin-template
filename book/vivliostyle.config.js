@@ -1,6 +1,10 @@
 const { getBookEntries } = require('../scripts/get-article-entries.cts')
 const { loadBookConfig } = require('../scripts/get-book-config.cts')
 const { getMermaidBrowserPath } = require('../scripts/get-mermaid-browser.cts')
+const {
+  MERMAID_FONT_FAMILY,
+  useBundledFonts,
+} = require('../scripts/mermaid-fonts.cts')
 const { rehypeOpaqueMermaid } = require('../scripts/opaque-mermaid.cts')
 // rehype-mermaid と @vivliostyle/vfm は ESM 専用だが、Node.js 22.12 以降は
 // トップレベルの await がない ESM を require できる。
@@ -9,6 +13,9 @@ const rehypeMermaid = require('rehype-mermaid').default
 
 const book = loadBookConfig()
 const mermaidBrowserPath = getMermaidBrowserPath()
+// Linux で、Mermaid の図の日本語が豆腐にならないよう、テーマの Noto Sans JP をブラウザから使えるようにする。
+// ブラウザを起動する前（この設定ファイルを読み込んだとき）に設定する必要がある。
+useBundledFonts()
 
 module.exports = {
   // 本のタイトルと著者は manuscripts/config/book.yml で設定する。
@@ -34,7 +41,12 @@ module.exports = {
         // ガントチャートは、ほかの図と違ってブラウザの画面の幅いっぱいに描かれ、
         // 本文の幅に縮めると文字が読めないほど小さくなる。そのため、本文の幅（A5 で
         // 左右の余白が 18mm のとき約 112mm = 約 420px）に合わせて描く。
-        mermaidConfig: { gantt: { useWidth: 420 } },
+        // 図のフォントは、本文と同じ Noto Sans JP にする。
+        mermaidConfig: {
+          fontFamily: MERMAID_FONT_FAMILY,
+          themeVariables: { fontFamily: MERMAID_FONT_FAMILY },
+          gantt: { useWidth: 420 },
+        },
         launchOptions: mermaidBrowserPath
           ? { executablePath: mermaidBrowserPath }
           : undefined,

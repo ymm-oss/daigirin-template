@@ -200,6 +200,7 @@ flowchart TD
   2. Vivliostyle CLI が PDF を作るために入れた Chrome（Docker のイメージに入っているもの、またはローカルのキャッシュ）
   3. OS に入っている Google Chrome や Chromium
 - どれも見つからないとビルドに失敗します。その場合は、`yarn playwright install chromium-headless-shell` で Playwright のブラウザを入れてください。
+- 図の文字は、本文と同じ Noto Sans JP で描きます。図は SVG の画像として埋め込むため、本文の Web フォントを使えず、OS のフォントで描かれます。そのため Linux（GitHub Actions や Docker）では、テーマに同梱の Noto Sans JP を OS のフォントとして足しています（[book/fonts.conf](book/fonts.conf)）。macOS などで Noto Sans JP を入れていないときは、OS のゴシック体で描かれます。
 
 ### 図の大きさ
 
