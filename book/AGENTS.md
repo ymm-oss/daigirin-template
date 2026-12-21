@@ -6,6 +6,7 @@
 
 - 記事は `book/manuscripts/articles/` に、拡張子 `.md` のファイルとして置く。
 - 記事の画像は、記事ごとのディレクトリ（例: `articles/images_your_chapter/`）に置く。
+- 新しい記事は、`yarn new:article <ファイル名>` でひな形と画像のディレクトリを作れる。`config/articles.yml` に記事が並んでいれば、そこにも書き足される。
 - 記事の先頭には、次の front matter を書く。
 
   ```yaml

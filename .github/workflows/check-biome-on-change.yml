@@ -1,0 +1,54 @@
+# Biome でリントとフォーマットを確かめる（ローカルの yarn check と同じ検査）。
+# Biome が扱うのは JavaScript・TypeScript・JSON だけで、Markdown と YAML は対象外。
+# そのため、原稿（.md）や book.yml だけを変える PR では動かさない。
+
+name: Check Biome on changes
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - '**/*.js'
+      - '**/*.ts'
+      - '**/*.cts'
+      - '**/*.json'
+      # このワークフロー自体を変更したときも動かして確かめる
+      - '.github/workflows/check-biome-on-change.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  biome:
+    # 軽いジョブなので、1 vCPU のコンテナで動く ubuntu-slim で十分（15 分の上限がある）。
+    runs-on: ubuntu-slim
+
+    steps:
+      # リポジトリをチェックアウト
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Node.js をセットアップ
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.node-version'
+
+      # Yarn Switch で Yarn をインストールする。Yarn は package.json の packageManager の版を使う。
+      # yarnpkg/setup-action にはタグがないため、Yarn のドキュメントが示すコミットに固定する。
+      - name: Setup Yarn
+        uses: yarnpkg/setup-action@c9778d0717d1b46cf29f06ae5ae5ad41c1bb1c1a # main
+
+      # 依存関係をインストール
+      # biomejs/setup-biome を使わないのは、package.json で固定した Biome と同じ版で検査するため。
+      - name: Install dependencies
+        run: |
+          yarn install --immutable
+
+      # Biome で検査する。biome ci は書き換えずに検査し、GitHub Actions では指摘を注釈で表示する。
+      - name: Run Biome
+        run: yarn biome ci

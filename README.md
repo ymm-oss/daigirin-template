@@ -27,13 +27,25 @@ make run
 
 ### 電子版 PDF に表紙画像を追加する
 
-表紙画像をプロジェクト内の `book/cover/cover.png` に保存している場合は、電子版 PDF と表紙画像の結合をコマンドで実行できます。次のコマンドで、表紙画像を結合した PDF `output/ebook_covered.pdf` を生成します。なお、電子版 PDF は事前に生成しておいてください。
+表紙画像をプロジェクト内の `book/cover/cover.png` に保存している場合は、電子版 PDF と表紙画像の結合をコマンドで実行できます。次のコマンドで、表紙画像を結合した PDF `book/output/ebook_covered.pdf` を生成します。なお、電子版 PDF は事前に生成しておいてください。
 
 ```shell
 make cover
 ```
 
 結合後の PDF に質の問題がある場合や、表紙画像がリポジトリ管理できない場合は、手動で結合（Acrobat Pro で PDF に画像を挿入するなど）してください。
+
+### PR を出す前に確かめる
+
+次のコマンドで、電子版と印刷入稿用の PDF を作り、PR の CI と同じ検査（縮めすぎて読めない図の文字と、印刷入稿用 PDF の検査）をします。CI で失敗してから直す手間を減らせます。
+
+```shell
+make verify
+# ローカルの Node.js の場合
+yarn verify
+```
+
+検査に失敗すると、そこで止まり、失敗した理由を表示します。
 
 ### PR で作られる PDF
 
@@ -133,8 +145,24 @@ book/manuscripts/
 
 ### 記事の追加
 
-1. [book/manuscripts/articles](book/manuscripts/articles) ディレクトリ内に、拡張子 `.md` の Markdown ファイルを作成します。
-2. PDF ビルド時に `articles/` ディレクトリ内の Markdown ファイルが自動的に検出されます。[book/vivliostyle.config.js](book/vivliostyle.config.js) を手動で編集する必要はありません。
+1. [book/manuscripts/articles](book/manuscripts/articles) ディレクトリ内に、拡張子 `.md` の Markdown ファイルを作成します。次のコマンドで、front matter を書いたひな形を作れます（下の「記事のひな形を作る」を参照）。
+2. PDF ビルド時に `articles/` ディレクトリ内の Markdown ファイルが自動的に検出されます。[book/vivliostyle.config.js](book/vivliostyle.config.js) を手動で編集する必要はありません。ただし、`config/articles.yml` に記事を並べている場合は、そこに新しいファイル名も書き足してください（「記事の順番の制御」を参照）。
+
+#### 記事のひな形を作る
+
+次のコマンドで、`articles/your_chapter.md`（front matter を書いたひな形）と、画像を置くディレクトリ `articles/images_your_chapter/` を作ります。
+
+```shell
+yarn new:article your_chapter
+# タイトルと著者名も指定できます
+yarn new:article your_chapter --title "記事のタイトル" --author "著者名"
+# Docker の場合
+make new_article name=your_chapter
+```
+
+- ファイル名には、英数字、ハイフン（`-`）、アンダースコア（`_`）だけを使えます。
+- 同じ名前の記事がすでにあるときは、上書きせずにエラーにします。
+- `config/articles.yml` に記事を並べているときは、その末尾に新しいファイル名を書き足します。ファイル名を書いていない（コメントだけの）ときは、書き足さなくても本に入ります。
 
 ### front matter
 
@@ -149,7 +177,7 @@ profile: 著者の自己紹介文
 ---
 ```
 
-`profile` は YAML ブロックスカラー `|` で複数行で記述できます。改行は文末にスペース２つか `<br>` タグを設定してください。
+`profile` は YAML ブロックスカラー `|` で複数行で記述できます。書いた改行のとおりに、著者紹介でも改行します。空行を入れると段落を分けます。
 
 ```yaml
 profile: |
@@ -192,8 +220,8 @@ Vivliostyle は、1 ページより高い図を、ページからはみ出た部
 
 ### 記事の順番の制御
 
-- **`config/articles.yml` が存在する場合**: そのファイルに記載されたファイル名の順番で記事が設定されます。
-- **`config/articles.yml` を削除した場合**: `articles/` ディレクトリ内のファイルがアルファベット順で自動設定されます。
+- **`config/articles.yml` にファイル名を書いた場合**: そのファイルに記載されたファイル名の順番で記事が設定されます。書かれていない記事は本に入らないため、記事を追加したら、ここにもファイル名を書き足してください。
+- **`config/articles.yml` を削除した場合、またはファイル名を書いていない（コメントだけの）場合**: `articles/` ディレクトリ内のファイルがアルファベット順で自動設定されます。テンプレートの `config/articles.yml` は、コメントだけの状態です。
 
 `config/articles.yml` に書いたファイルが `articles/` にない、`.md` ではない、または重複しているときは、意図しない本ができないよう、ビルドや `yarn generate` をエラーで止めます。エラーのメッセージに、何番目の項目がなぜ誤りかが出ます。
 
@@ -247,7 +275,7 @@ yarn edit:force
 - `page`: 任意ページ（`title` と `file` が必要）
 - `articles`: 記事一覧（`articles.yml` または `articles/` の自動検出）
 
-`toc` フィールドで「目次ページ（generated/index.md）に表示する・しない」を制御できます。
+`toc` フィールドで「目次ページ（generated/index.md）に表示する・しない」を制御できます。省略したときは `true`（表示する）です。
 
 `type` の綴りが違う、`page` に `title` や `file` がない、`file` のファイルがないなど、正しくない項目があるときは、何番目の項目かと理由を出して、ビルドや `yarn generate` をエラーで止めます。`entry.yml` がないときや、項目が書かれていない（コメントだけの）ときは、下の例と同じ既定の構成を使います。
 
@@ -286,6 +314,28 @@ profile_template: |
   ### {author}（{title}）
 
   {profile}
+```
+
+### 奥付の設定
+
+奥付（`generated/colophon.md`）の見出しと著作権表示には、[book/manuscripts/config/book.yml](book/manuscripts/config/book.yml) の `title` と `author` を使います。そのほか、次の項目を設定できます。
+
+- `edition_history`: 版の履歴（自由文）。YAML ブロックスカラー `|` で複数行を書けます。書いた改行のとおりに、奥付でも改行します。省略したときは「初版」です。
+- `colophon_rows`: 奥付の行（`label` と `value` の組みの配列）。行を自由に追加・変更・削除できます。
+- `copyright_year`: 著作権表示の年（例: `2023`）。`© 2023 著者` のように出力します。空のときは年を出しません。
+
+`colophon_rows` の `label` と `value` は、HTML として書き出します（エスケープしません）。そのため、電子版でリンクにしたい連絡先などは、`<a>` タグで書けます。`<` や `&` を文字として出したいときは、`&lt;` や `&amp;` と書いてください。
+
+```yaml
+edition_history: |
+  2023年5月15日 初版
+  2023年6月15日 第二版
+colophon_rows:
+  - label: 発行
+    value: ゆめみより製作委員会
+  - label: 連絡先
+    value: <a href="https://x.com/yumemiinc">https://x.com/yumemiinc</a>
+copyright_year: 2023
 ```
 
 ### 目次の記事表示テンプレート
@@ -329,6 +379,14 @@ articles_toc: |
 ```shell
 make lint
 ```
+
+### PR で確かめる
+
+PR で原稿（`book/manuscripts/` の Markdown）を変更すると、GitHub Actions が変更した原稿を textlint にかけます（[textlint-on-pr.yml](.github/workflows/textlint-on-pr.yml)）。
+
+- 指摘は、PR の「Files changed」の該当する行に注釈で表示されます。注釈は表示される数に上限があるため、すべての指摘は、ワークフローの実行結果のページ（Summary）に表で出ます。
+- textlint の使用は任意のため、指摘があっても CI は失敗しません。直すかどうかは著者が決めてください。
+- `.textlintignore` に書いたファイルは対象外です。
 
 ### VS Code + Node.js で実行する
 
@@ -375,18 +433,35 @@ Node.js 24 以降では、scripts 配下の TypeScript ファイルも Node の�
 ### 実行
 
 - `yarn start` : pdf を生成して開く（`make run` 相当）
+- `yarn preview` : ブラウザで組版をプレビューする（次の節）
 - `yarn generate` : 原稿ファイルを自動生成（`make generate` 相当）
+- `yarn new:article <ファイル名>` : 新しい記事のひな形を作る（`make new_article name=<ファイル名>` 相当）
 - `yarn edit` : 手動編集用に自動生成ファイルを `edited/` にコピー（`make edit` 相当）
 - `yarn edit:force` : `edited/` のファイルを上書きして、自動生成ファイルをコピーし直す（`make edit_force` 相当）
 - `yarn lint` : textlint を実行（`make lint` 相当）
 - `yarn build` : pdf を生成（`make pdf` 相当）
 - `yarn build:press` : プレス版の pdf を生成（`make pdf_press` 相当）
+- `yarn build:press:outline` : 文字をアウトライン化したプレス版の pdf を生成（`make pdf_press_outline` 相当。Ghostscript が必要）
 - `yarn check:press` : プレス版の pdf がモノクロ印刷の入稿に使えるかを検査する
+- `yarn check:press:outline` : 文字をアウトライン化したプレス版の pdf を検査する
 - `yarn check:text-size` : 電子版 pdf に、縮めすぎて読めない図の文字（4pt 未満）がないかを確かめる
 - `yarn check:glyphs` : pdf に、豆腐（□）で表示される文字がないかを確かめる（既定は電子版。引数で pdf のパスを指定できる）
+- `yarn verify` : 電子版とプレス版の pdf を生成して、CI と同じ検査をする（`make verify` 相当）
 - `yarn cover` : 電子版 pdf と表紙画像を結合する（`make cover` 相当）
 - `yarn open` : pdf を開く（`make open` 相当）
-- `yarn clean` : 生成ファイルをすべて削除（`make clean` 相当）
+- `yarn clean` : 生成した pdf と自動生成ファイルを削除（`make clean_pdf` 相当。`make clean` は、さらに node_modules と Docker イメージも削除します）
+- `yarn clean:edited` : 手動編集用の `edited/` を削除（`make clean_edited` 相当）
+
+### プレビュー
+
+次のコマンドで、PDF を作らずに、ブラウザ（Vivliostyle Viewer）で組版を確かめられます。原稿を保存すると、プレビューに反映されます。終わるときは Ctrl+C を押します。
+
+```shell
+yarn preview
+```
+
+- 目次・著者紹介・奥付（自動生成ファイル）は、起動したときに 1 回だけ作ります。記事の追加や front matter、`book.yml`・`entry.yml`・`articles.yml` を変えたときは、止めてから起動し直してください。
+- PDF と細部が異なることがあります。入稿の前には、`yarn build` で作った PDF を確かめてください。
 
 ## セキュリティ対策
 

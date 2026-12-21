@@ -1,0 +1,82 @@
+# PR で変更した原稿（Markdown）を textlint にかけ、指摘を PR の該当する行に注釈で表示する。
+# textlint の使用は任意のため、指摘があっても CI は失敗させない。
+# PR へのコメントではなく注釈にするのは、フォークからの PR（読み取り専用の権限）でも
+# 同じように表示でき、PR のコードを実行するジョブに書き込みの権限を渡さずに済むため。
+
+name: Textlint on PR
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'book/manuscripts/**/*.md'
+      # 校正のルールを変えたときも、変更した原稿があれば確かめる
+      - '.textlintrc.json'
+      - '.textlintignore'
+      - 'prh-rules/**'
+      - 'scripts/textlint-report.ts'
+      # このワークフロー自体を変更したときも動かして確かめる
+      - '.github/workflows/textlint-on-pr.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  textlint:
+    # 軽いジョブなので、1 vCPU のコンテナで動く ubuntu-slim で十分（15 分の上限がある）。
+    runs-on: ubuntu-slim
+
+    steps:
+      # リポジトリをチェックアウト
+      # PR のマージコミットと、その 1 つ目の親（ベースブランチ）の差分を取るため、2 世代だけ取得する。
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      # 変更した原稿を調べる。削除したファイルは除く。
+      # 日本語や空白を含むファイル名でも扱えるよう、NUL 区切りでファイルに書く。
+      - name: Find changed manuscripts
+        id: changed
+        run: |
+          git diff -z --name-only --diff-filter=ACMR HEAD^1 HEAD -- 'book/manuscripts/**/*.md' > "${RUNNER_TEMP}/changed-files"
+          if [ -s "${RUNNER_TEMP}/changed-files" ]; then
+            echo "exists=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "変更した原稿はありません。"
+          fi
+
+      # Node.js をセットアップ
+      - name: Setup Node.js
+        if: steps.changed.outputs.exists == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.node-version'
+
+      # Yarn Switch で Yarn をインストールする。Yarn は package.json の packageManager の版を使う。
+      # yarnpkg/setup-action にはタグがないため、Yarn のドキュメントが示すコミットに固定する。
+      - name: Setup Yarn
+        if: steps.changed.outputs.exists == 'true'
+        uses: yarnpkg/setup-action@c9778d0717d1b46cf29f06ae5ae5ad41c1bb1c1a # main
+
+      # 依存関係をインストール
+      - name: Install dependencies
+        if: steps.changed.outputs.exists == 'true'
+        run: |
+          yarn install --immutable
+
+      # textlint を実行する。指摘があると textlint は終了コード 1 を返すが、CI は失敗させない。
+      # textlint が動かなかったとき（設定の誤りなど）は、結果のファイルができず、次のステップで失敗する。
+      - name: Run textlint
+        if: steps.changed.outputs.exists == 'true'
+        run: |
+          xargs -0 yarn textlint --format json --output-file "${RUNNER_TEMP}/textlint.json" < "${RUNNER_TEMP}/changed-files" || true
+
+      # 指摘を注釈とジョブの概要にする
+      - name: Report textlint results
+        if: steps.changed.outputs.exists == 'true'
+        run: node ./scripts/textlint-report.ts "${RUNNER_TEMP}/textlint.json"
