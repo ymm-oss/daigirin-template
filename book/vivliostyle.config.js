@@ -1,18 +1,19 @@
-const { getBookEntries } = require('../scripts/getArticleEntries.cts')
-const { getTitle, getAuthor } = require('../scripts/getBookConfig.cts')
-const { getMermaidBrowserPath } = require('../scripts/getMermaidBrowser.cts')
-const { rehypeOpaqueMermaid } = require('../scripts/opaqueMermaid.cts')
+const { getBookEntries } = require('../scripts/get-article-entries.cts')
+const { loadBookConfig } = require('../scripts/get-book-config.cts')
+const { getMermaidBrowserPath } = require('../scripts/get-mermaid-browser.cts')
+const { rehypeOpaqueMermaid } = require('../scripts/opaque-mermaid.cts')
 // rehype-mermaid と @vivliostyle/vfm は ESM 専用だが、Node.js 22.12 以降は
 // トップレベルの await がない ESM を require できる。
 const { VFM } = require('@vivliostyle/vfm')
 const rehypeMermaid = require('rehype-mermaid').default
 
+const book = loadBookConfig()
 const mermaidBrowserPath = getMermaidBrowserPath()
 
 module.exports = {
   // 本のタイトルと著者は manuscripts/config/book.yml で設定する。
-  title: getTitle(),
-  author: getAuthor(),
+  title: book.title,
+  author: book.author,
   language: 'ja',
   size: 'A5',
   theme: [

@@ -167,7 +167,7 @@ flowchart TD
 ```
 ````
 
-- 図は、ビルドのときにブラウザ（Chrome）で描きます（[rehype-mermaid](https://github.com/remcohaszing/rehype-mermaid)）。ブラウザは、次の順に探します（[scripts/getMermaidBrowser.cts](scripts/getMermaidBrowser.cts)）。
+- 図は、ビルドのときにブラウザ（Chrome）で描きます（[rehype-mermaid](https://github.com/remcohaszing/rehype-mermaid)）。ブラウザは、次の順に探します（[scripts/get-mermaid-browser.cts](scripts/get-mermaid-browser.cts)）。
   1. 環境変数 `MERMAID_BROWSER_PATH` に書いた実行ファイル
   2. Vivliostyle CLI が PDF を作るために入れた Chrome（Docker のイメージに入っているもの、またはローカルのキャッシュ）
   3. OS に入っている Google Chrome や Chromium
@@ -191,6 +191,8 @@ Vivliostyle は、1 ページより高い図を、ページからはみ出た部
 
 - **`config/articles.yml` が存在する場合**: そのファイルに記載されたファイル名の順番で記事が設定されます。
 - **`config/articles.yml` を削除した場合**: `articles/` ディレクトリ内のファイルがアルファベット順で自動設定されます。
+
+`config/articles.yml` に書いたファイルが `articles/` にない、`.md` ではない、または重複しているときは、意図しない本ができないよう、ビルドや `yarn generate` をエラーで止めます。エラーのメッセージに、何番目の項目がなぜ誤りかが出ます。
 
 `config/articles.yml` の記述例：
 
@@ -226,6 +228,12 @@ yarn edit
 
 `edited/index.md` などが存在する場合、PDF ビルド時は `generated/` より `edited/` が優先されるため、再生成とのコンフリクトを避けられます。
 
+`yarn edit` は、`edited/` にすでにあるファイルを上書きしません。記事や `book.yml` を変えたあとで、手動編集したファイルを捨てて作り直したいときは、次のコマンドで上書きします。
+
+```shell
+yarn edit:force
+```
+
 ### entry.yml の構成設定
 
 本の構成順（`vivliostyle.config.js` の `entry`）は [book/manuscripts/config/entry.yml](book/manuscripts/config/entry.yml) で定義します。
@@ -237,6 +245,8 @@ yarn edit
 - `articles`: 記事一覧（`articles.yml` または `articles/` の自動検出）
 
 `toc` フィールドで「目次ページ（generated/index.md）に表示する・しない」を制御できます。
+
+`type` の綴りが違う、`page` に `title` や `file` がない、`file` のファイルがないなど、正しくない項目があるときは、何番目の項目かと理由を出して、ビルドや `yarn generate` をエラーで止めます。`entry.yml` がないときや、項目が書かれていない（コメントだけの）ときは、下の例と同じ既定の構成を使います。
 
 ```yaml
 - type: generated
@@ -364,6 +374,7 @@ Node.js 24 以降では、scripts 配下の TypeScript ファイルも Node の�
 - `yarn start` : pdf を生成して開く（`make run` 相当）
 - `yarn generate` : 原稿ファイルを自動生成（`make generate` 相当）
 - `yarn edit` : 手動編集用に自動生成ファイルを `edited/` にコピー（`make edit` 相当）
+- `yarn edit:force` : `edited/` のファイルを上書きして、自動生成ファイルをコピーし直す（`make edit_force` 相当）
 - `yarn lint` : textlint を実行（`make lint` 相当）
 - `yarn build` : pdf を生成（`make pdf` 相当）
 - `yarn build:press` : プレス版の pdf を生成（`make pdf_press` 相当）

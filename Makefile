@@ -80,6 +80,11 @@ generate: install_node_modules
 edit: generate
 	$(NODE_RUN) node ./scripts/prepare-editable-manuscripts.cts
 
+.PHONY: edit_force
+## 自動生成ファイルを edited/ へコピーし、手動編集したファイルも上書きする
+edit_force: generate
+	$(NODE_RUN) node ./scripts/prepare-editable-manuscripts.cts --force
+
 .PHONY: pdf
 ## pdfを生成
 pdf:
@@ -120,7 +125,7 @@ open:
 .PHONY: cover
 ## Docker内でカバー画像挿入スクリプトを実行
 cover: install_node_modules
-	$(NODE_RUN) node ./scripts/InsertCoverImage.ts
+	$(NODE_RUN) node ./scripts/insert-cover-image.ts
 
 .PHONY: clean
 ## 生成ファイルをすべて削除

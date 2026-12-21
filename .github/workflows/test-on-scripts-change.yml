@@ -1,4 +1,4 @@
-# scripts 配下や依存（package.json、yarn.lock）の変更時にテストを実行する。
+# scripts 配下や依存（package.json、yarn.lock）の変更時に、テストと型の検査を実行する。
 
 name: Test on scripts changes
 
@@ -11,6 +11,8 @@ on:
       - 'scripts/**'
       - 'package.json'
       - 'yarn.lock'
+      # 型の検査の設定
+      - 'tsconfig.json'
       # このワークフロー自体を変更したときも動かして確かめる
       - '.github/workflows/test-on-scripts-change.yml'
 
@@ -46,3 +48,9 @@ jobs:
       # テストを実行
       - name: Run tests
         run: yarn test
+
+      # 型を検査する。Node.js は型を見ずに実行するため、型の誤りはここで見つける。
+      # テストが失敗しても、型の誤りもまとめてわかるよう実行する。
+      - name: Typecheck
+        if: ${{ !cancelled() }}
+        run: yarn typecheck

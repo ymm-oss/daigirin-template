@@ -9,7 +9,7 @@ const {
   findChromeInCacheDir,
   getSystemBrowserPaths,
   getMermaidBrowserPath,
-} = require('../getMermaidBrowser.cts') as {
+} = require('../get-mermaid-browser.cts') as {
   getBrowserCacheDirs: (
     platform?: NodeJS.Platform,
     env?: NodeJS.ProcessEnv,
