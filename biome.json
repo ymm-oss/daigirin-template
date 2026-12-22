@@ -8,13 +8,10 @@
   "files": {
     "ignoreUnknown": false,
     "includes": [
-      "**/*.md",
       "**/*.js",
       "**/*.ts",
       "**/*.cts",
       "**/*.json",
-      "**/*.yml",
-      "**/*.yaml",
       "!prh-rules/**/*",
       "!node_modules/**/*",
       "!**/.vivliostyle/**/*",
