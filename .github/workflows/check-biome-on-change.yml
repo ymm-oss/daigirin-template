@@ -1,5 +1,6 @@
 # Biome でリントとフォーマットを確かめる（ローカルの yarn check と同じ検査）。
-# Biome が扱うのは JavaScript・TypeScript・JSON だけで、Markdown と YAML は対象外。
+# 対象は JavaScript・TypeScript・JSON だけ。Biome は 2.6 から Markdown と YAML も扱うが、
+# 原稿の front matter を見出しに書き換えてしまうため、biome.json で対象に入れていない。
 # そのため、原稿（.md）や book.yml だけを変える PR では動かさない。
 
 name: Check Biome on changes
