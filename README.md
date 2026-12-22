@@ -473,7 +473,7 @@ yarn preview
 
 ### CI
 
-依存に関わるファイル（`package.json`、ロックファイル、`.yarnrc.yml` など）を変更した PR が作成されたら、GitHub Actions でパッケージが確認されます（[aikidosec-safe-chain.yml](.github/workflows/aikidosec-safe-chain.yml)）。使うパッケージマネージャーは、`package.json` の `packageManager`、なければロックファイルから判定します。
+依存に関わるファイル（`package.json`、ロックファイル、`.yarnrc.yml` など）を変更した PR が作成されたら、GitHub Actions でパッケージが確認されます（[aikidosec-safe-chain.yml](.github/workflows/aikidosec-safe-chain.yml)）。使うパッケージマネージャーは、`package.json` の `packageManager`、なければロックファイルから判定します。通信が切れるなどしてインストールに失敗したときは、3 回まで試します。
 
 Actions で利用する `@aikidosec/safe-chain` は、バージョンとインストーラーの SHA-256 を固定しています。月に一度、[update-safe-chain.yml](.github/workflows/update-safe-chain.yml) が新しいバージョンを調べ、公開から 7 日たったバージョンがあれば、そのバージョンで検査が通ることを確かめてから、更新の PR を作ります。
 

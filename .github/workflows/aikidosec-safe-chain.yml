@@ -137,6 +137,10 @@ jobs:
 
       # ロックファイルどおりに依存をインストールする。
       # safe-chain が割り込み、悪意あるパッケージを検出すると失敗する。
+      #
+      # ダウンロード中に通信が切れて（socket hang up）失敗することがあるため、3 回まで試す。
+      # 悪意あるパッケージは何度試しても safe-chain が止めるので、やり直しても検査は緩まない。
+      # 失敗の理由で分けないのは、エラーの文言がパッケージマネージャーや版で変わり、判定が壊れやすいため。
       - name: Install dependencies
         env:
           MANAGER: ${{ steps.pm.outputs.manager }}
@@ -155,7 +159,16 @@ jobs:
           esac
 
           echo "実行: ${INSTALL}"
-          if ! ${INSTALL}; then
-            echo "::error::インストールに失敗しました。package.json の依存を変更してロックファイルを更新していない場合は、手元でインストールし直して、ロックファイルもコミットしてください。"
-            exit 1
-          fi
+          MAX_ATTEMPTS=3
+          for attempt in $(seq 1 "${MAX_ATTEMPTS}"); do
+            if ${INSTALL}; then
+              exit 0
+            fi
+            if [ "${attempt}" -lt "${MAX_ATTEMPTS}" ]; then
+              echo "::warning::インストールに失敗しました（${attempt}/${MAX_ATTEMPTS} 回目）。10 秒待ってやり直します。"
+              sleep 10
+            fi
+          done
+
+          echo "::error::${MAX_ATTEMPTS} 回試しましたが、インストールに失敗しました。悪意あるパッケージが見つかっていないか、上のログを確かめてください。package.json の依存を変更してロックファイルを更新していない場合は、手元でインストールし直して、ロックファイルもコミットしてください。"
+          exit 1
