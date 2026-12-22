@@ -45,7 +45,7 @@
     "@types/node": "^26.6.12",
     "@vivliostyle/cli": "11.6.1",
     "@vivliostyle/vfm": "2.7.2",
-    "npm-run-all2": "^9.0.3",
+    "npm-run-all2": "^9.1.0",
     "pdf-lib": "^1.17.1",
     "playwright": "1.66.0",
     "rehype-mermaid": "3.0.0",
