@@ -5,12 +5,17 @@ on:
     types:
       - opened
       - synchronize
+      - reopened
     branches:
       - main
 
 permissions:
   contents: write
   pull-requests: write
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   update-makefile:
@@ -27,15 +32,19 @@ jobs:
       - name: Verify PR title and update Makefile
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # PR のタイトルやブランチ名は、PR を作る人が決められる。スクリプトに直接埋め込むと
+          # シェルのコマンドとして実行されるおそれがあるため、環境変数で渡す。
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          HEAD_REF: ${{ github.head_ref }}
         run: |
           # 確認用ログ
           echo "Current branch: $(git branch --show-current)"
-          echo "PR title: ${{ github.event.pull_request.title }}"
+          echo "PR title: ${PR_TITLE}"
 
           # PRタイトルが"@vivliostyle/cli"に一致するか確認
-          if echo "${{ github.event.pull_request.title }}" | grep -iE '^(chore\(deps.*\): )?bump @vivliostyle/cli from'; then
+          if echo "${PR_TITLE}" | grep -iE '^(chore\(deps.*\): )?bump @vivliostyle/cli from'; then
             # PRタイトルから新しいバージョンを抽出
-            NEW_VERSION=$(echo "${{ github.event.pull_request.title }}" | grep -oP '(?<=to )\d+\.\d+\.\d+')
+            NEW_VERSION=$(echo "${PR_TITLE}" | grep -oP '(?<=to )\d+\.\d+\.\d+')
 
             if [ -n "$NEW_VERSION" ]; then
               # Makefileの該当行を更新
@@ -44,10 +53,10 @@ jobs:
               # 変更をコミットしてプッシュ
               git config user.name "github-actions[bot]"
               git config user.email "github-actions[bot]@users.noreply.github.com"
-              git checkout ${{ github.head_ref }}
+              git checkout "${HEAD_REF}"
               git add Makefile
               git commit -m "Update VIVLIOSTYLE_CLI_IMAGE_TAG to $NEW_VERSION"
-              git push origin ${{ github.head_ref }}
+              git push origin "${HEAD_REF}"
             else
               echo "Could not extract version from PR title"
               exit 1
