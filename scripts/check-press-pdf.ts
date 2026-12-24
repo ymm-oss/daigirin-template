@@ -2,19 +2,32 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  decodePDFRawStream,
   PDFArray,
   PDFBool,
-  PDFDict,
+  type PDFDict,
   PDFDocument,
   PDFHexString,
   PDFName,
   PDFNumber,
   type PDFObject,
   PDFRawStream,
-  PDFRef,
   PDFString,
 } from 'pdf-lib'
+import {
+  formMatrix,
+  formResources,
+  identity,
+  lookup,
+  lookupDict,
+  type Matrix,
+  maxFormDepth,
+  multiply,
+  name,
+  type PdfContext,
+  readOperations,
+  textShowingOperators,
+  xObjectRef,
+} from './pdf-utils.ts'
 
 /**
  * 印刷入稿用 PDF を検査するスクリプト
@@ -43,102 +56,12 @@ export type PressPdfIssue = {
 
 const defaultPdfPath = 'book/output/press.pdf'
 
-const name = (value: string) => PDFName.of(value)
-
 const isGrayColorSpaceName = (value: string) =>
   value === '/DeviceGray' || value === '/G' || value === '/CalGray'
 
 /** オペランドを数値として読む。数値でなければ NaN を返す。 */
 const toNumber = (token: string | undefined) =>
   token === undefined ? Number.NaN : Number(token)
-
-/**
- * コンテンツストリームを、オペランドとオペレーターの並びに分解する。
- * 文字列・16 進文字列・配列・辞書は 1 つのオペランドとして扱い、
- * インライン画像（BI ... ID ... EI）は辞書部分だけを残す。
- */
-export const tokenizeContentStream = (
-  content: Uint8Array,
-): Array<{ operator: string; operands: string[] }> => {
-  const text = Buffer.from(content).toString('latin1')
-  const result: Array<{ operator: string; operands: string[] }> = []
-  let operands: string[] = []
-  let i = 0
-  const isWhite = (c: string) => /[\s\0]/.test(c)
-  const isDelimiter = (c: string) => '()<>[]{}/%'.includes(c)
-
-  const readBalanced = (open: string, close: string) => {
-    let depth = 0
-    const start = i
-    while (i < text.length) {
-      const c = text[i]
-      if (open === '(' && c === '\\') {
-        i += 2
-        continue
-      }
-      if (text.startsWith(open, i)) depth++
-      else if (text.startsWith(close, i)) {
-        depth--
-        if (depth === 0) {
-          i += close.length
-          return text.slice(start, i)
-        }
-      }
-      i += open.length === 2 && text.startsWith(open, i) ? 2 : 1
-    }
-    return text.slice(start)
-  }
-
-  while (i < text.length) {
-    const c = text[i]
-    if (isWhite(c)) {
-      i++
-    } else if (c === '%') {
-      while (i < text.length && text[i] !== '\n' && text[i] !== '\r') i++
-    } else if (c === '(') {
-      operands.push(readBalanced('(', ')'))
-    } else if (text.startsWith('<<', i)) {
-      operands.push(readBalanced('<<', '>>'))
-    } else if (c === '<') {
-      const end = text.indexOf('>', i)
-      operands.push(text.slice(i, end + 1))
-      i = end + 1
-    } else if (c === '[') {
-      operands.push(readBalanced('[', ']'))
-    } else if (c === '/') {
-      const start = i
-      i++
-      while (i < text.length && !isWhite(text[i]) && !isDelimiter(text[i])) i++
-      operands.push(text.slice(start, i))
-    } else {
-      const start = i
-      while (i < text.length && !isWhite(text[i]) && !isDelimiter(text[i])) i++
-      if (i === start) {
-        i++
-        continue
-      }
-      const token = text.slice(start, i)
-      if (/^[+-]?(\d+\.?\d*|\.\d+)$/.test(token)) {
-        operands.push(token)
-      } else if (token === 'BI') {
-        // インライン画像。ID までを辞書として読み、EI までの画像データを読み飛ばす。
-        const idIndex = text.indexOf('ID', i)
-        const dict = text.slice(i, idIndex)
-        const eiMatch = /\sEI(?=[\s\0]|$)/.exec(text.slice(idIndex + 3))
-        i =
-          eiMatch === null
-            ? text.length
-            : idIndex + 3 + eiMatch.index + eiMatch[0].length
-        result.push({ operator: 'BI', operands: [dict] })
-        operands = []
-      } else {
-        result.push({ operator: token, operands })
-        operands = []
-      }
-    }
-  }
-  return result
-}
 
 /** インライン画像の辞書から色空間の名前を取り出す。 */
 const inlineImageColorSpace = (dict: string) => {
@@ -152,22 +75,11 @@ export type CheckPressPdfOptions = {
   outlined?: boolean
 }
 
-type Context = {
-  doc: PDFDocument
+type Context = PdfContext & {
   page: number
   issues: PressPdfIssue[]
   visited: Set<string>
   outlined?: boolean
-}
-
-const lookup = (ctx: Context, value: PDFObject | undefined) =>
-  value instanceof PDFRef ? ctx.doc.context.lookup(value) : value
-
-const lookupDict = (ctx: Context, value: PDFObject | undefined) => {
-  const resolved = lookup(ctx, value)
-  if (resolved instanceof PDFDict) return resolved
-  if (resolved instanceof PDFRawStream) return resolved.dict
-  return undefined
 }
 
 const report = (ctx: Context, message: string) => {
@@ -305,17 +217,8 @@ const checkContent = (
   stream: PDFObject | undefined,
   resources: PDFDict | undefined,
 ) => {
-  const streams = lookup(ctx, stream)
-  const list =
-    streams instanceof PDFArray
-      ? streams.asArray().map((item) => lookup(ctx, item))
-      : [streams]
-  for (const item of list) {
-    if (!(item instanceof PDFRawStream)) continue
-    const content = decodePDFRawStream(item).decode()
-    for (const { operator, operands } of tokenizeContentStream(content)) {
-      checkOperator(ctx, operator, operands, resources)
-    }
+  for (const { operator, operands } of readOperations(ctx, stream)) {
+    checkOperator(ctx, operator, operands, resources)
   }
 }
 
@@ -325,6 +228,9 @@ const checkOperator = (
   operands: string[],
   resources: PDFDict | undefined,
 ) => {
+  if (ctx.outlined && textShowingOperators.has(operator)) {
+    report(ctx, 'アウトライン化されていない文字（文字を描く命令）があります')
+  }
   switch (operator) {
     case 'rg':
     case 'RG':
@@ -388,23 +294,8 @@ const checkOperator = (
       }
       break
     }
-    case 'Tj':
-    case 'TJ':
-    case "'":
-    case '"':
-      if (ctx.outlined) {
-        report(
-          ctx,
-          'アウトライン化されていない文字（文字を描く命令）があります',
-        )
-      }
-      break
     case 'Do': {
-      const xObjectName = operands.at(-1)
-      const xObjects = lookupDict(ctx, resources?.get(name('XObject')))
-      const ref = xObjectName
-        ? xObjects?.get(name(xObjectName.slice(1)))
-        : undefined
+      const ref = xObjectRef(ctx, resources, operands)
       const key = `xobject:${String(ref)}`
       if (ctx.visited.has(key)) break
       ctx.visited.add(key)
@@ -415,9 +306,7 @@ const checkOperator = (
         checkImage(ctx, xObject.dict)
       } else if (subtype === '/Form') {
         checkGroup(ctx, xObject.dict)
-        const formResources =
-          lookupDict(ctx, xObject.dict.get(name('Resources'))) ?? resources
-        checkContent(ctx, xObject, formResources)
+        checkContent(ctx, xObject, formResources(ctx, xObject, resources))
       }
       break
     }
@@ -564,20 +453,6 @@ export const checkPressPdf = async (
   return issues
 }
 
-export type Matrix = [number, number, number, number, number, number]
-
-export const identity: Matrix = [1, 0, 0, 1, 0, 0]
-
-/** PDF の変換行列の積（m を適用してから n を適用する） */
-export const multiply = (m: Matrix, n: Matrix): Matrix => [
-  m[0] * n[0] + m[1] * n[2],
-  m[0] * n[1] + m[1] * n[3],
-  m[2] * n[0] + m[3] * n[2],
-  m[2] * n[1] + m[3] * n[3],
-  m[4] * n[0] + m[5] * n[2] + n[4],
-  m[4] * n[1] + m[5] * n[3] + n[5],
-]
-
 /** 画像（単位正方形）を変換行列で置いたときの外接矩形 */
 const imageBounds = (ctm: Matrix) => {
   const points = [
@@ -614,9 +489,6 @@ const intersect = (a: Box, b: Box): Box => ({
 /** 仕上がりの範囲のうち、これ以上を 1 枚の画像が覆っていたら、ページ全体の画像とみなす */
 const fullPageImageRatio = 0.9
 
-/** フォームが自分自身を描くような壊れた PDF で、無限に再帰しないための上限 */
-const maxFormDepth = 16
-
 /** コンテンツストリームを変換行列をたどりながら読み、置かれた画像の外接矩形を集める。 */
 const collectImageBounds = (
   ctx: Context,
@@ -626,57 +498,32 @@ const collectImageBounds = (
   bounds: Box[],
   depth = 0,
 ) => {
-  const streams = lookup(ctx, stream)
-  const list =
-    streams instanceof PDFArray
-      ? streams.asArray().map((item) => lookup(ctx, item))
-      : [streams]
   let ctm = initial
   const stack: Matrix[] = []
-  for (const item of list) {
-    if (!(item instanceof PDFRawStream)) continue
-    const content = decodePDFRawStream(item).decode()
-    for (const { operator, operands } of tokenizeContentStream(content)) {
-      if (operator === 'q') {
-        stack.push(ctm)
-      } else if (operator === 'Q') {
-        ctm = stack.pop() ?? ctm
-      } else if (operator === 'cm') {
-        ctm = multiply(operands.slice(-6).map(toNumber) as Matrix, ctm)
-      } else if (operator === 'BI') {
+  for (const { operator, operands } of readOperations(ctx, stream)) {
+    if (operator === 'q') {
+      stack.push(ctm)
+    } else if (operator === 'Q') {
+      ctm = stack.pop() ?? ctm
+    } else if (operator === 'cm') {
+      ctm = multiply(operands.slice(-6).map(toNumber) as Matrix, ctm)
+    } else if (operator === 'BI') {
+      bounds.push(imageBounds(ctm))
+    } else if (operator === 'Do') {
+      const xObject = lookup(ctx, xObjectRef(ctx, resources, operands))
+      if (!(xObject instanceof PDFRawStream)) continue
+      const subtype = xObject.dict.get(name('Subtype'))?.toString()
+      if (subtype === '/Image') {
         bounds.push(imageBounds(ctm))
-      } else if (operator === 'Do') {
-        const xObjectName = operands.at(-1)
-        const xObjects = lookupDict(ctx, resources?.get(name('XObject')))
-        const xObject = lookup(
+      } else if (subtype === '/Form' && depth < maxFormDepth) {
+        collectImageBounds(
           ctx,
-          xObjectName ? xObjects?.get(name(xObjectName.slice(1))) : undefined,
+          xObject,
+          formResources(ctx, xObject, resources),
+          multiply(formMatrix(ctx, xObject), ctm),
+          bounds,
+          depth + 1,
         )
-        if (!(xObject instanceof PDFRawStream)) continue
-        const subtype = xObject.dict.get(name('Subtype'))?.toString()
-        if (subtype === '/Image') {
-          bounds.push(imageBounds(ctm))
-        } else if (subtype === '/Form' && depth < maxFormDepth) {
-          const matrix = lookup(ctx, xObject.dict.get(name('Matrix')))
-          const formMatrix =
-            matrix instanceof PDFArray
-              ? (matrix
-                  .asArray()
-                  .map((value) =>
-                    (lookup(ctx, value) as PDFNumber).asNumber(),
-                  ) as Matrix)
-              : identity
-          const formResources =
-            lookupDict(ctx, xObject.dict.get(name('Resources'))) ?? resources
-          collectImageBounds(
-            ctx,
-            xObject,
-            formResources,
-            multiply(formMatrix, ctm),
-            bounds,
-            depth + 1,
-          )
-        }
       }
     }
   }

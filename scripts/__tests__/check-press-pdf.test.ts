@@ -14,11 +14,7 @@ import {
   rgb,
   StandardFonts,
 } from 'pdf-lib'
-import {
-  checkPressPdf,
-  findFullPageImagePages,
-  tokenizeContentStream,
-} from '../check-press-pdf.ts'
+import { checkPressPdf, findFullPageImagePages } from '../check-press-pdf.ts'
 
 /** 塗り足しのあるページを追加する。 */
 const addPage = (doc: PDFDocument, { bleed = true } = {}) => {
@@ -459,31 +455,5 @@ describe('findFullPageImagePages', () => {
     )
     placeImage(page, doc, [10, 0, 0, 10, 20, 20])
     expect(await findFullPageImagePages(await doc.save())).toEqual([])
-  })
-})
-
-describe('tokenizeContentStream', () => {
-  const tokenize = (content: string) =>
-    tokenizeContentStream(Buffer.from(content, 'latin1'))
-
-  it('オペランドとオペレーターに分ける', () => {
-    expect(tokenize('0 0 0 1 k /CS0 cs')).toEqual([
-      { operator: 'k', operands: ['0', '0', '0', '1'] },
-      { operator: 'cs', operands: ['/CS0'] },
-    ])
-  })
-
-  it('文字列の中の語をオペレーターとして扱わない', () => {
-    expect(tokenize('(1 0 0 rg \\) RG) Tj')).toEqual([
-      { operator: 'Tj', operands: ['(1 0 0 rg \\) RG)'] },
-    ])
-  })
-
-  it('インライン画像のデータを読み飛ばし、辞書を残す', () => {
-    const operators = tokenize(
-      'BI /W 1 /H 1 /CS /RGB /BPC 8 ID \x00rg\xff EI 0 g',
-    )
-    expect(operators.map((op) => op.operator)).toEqual(['BI', 'g'])
-    expect(operators[0].operands[0]).toContain('/CS /RGB')
   })
 })
