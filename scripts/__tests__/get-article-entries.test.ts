@@ -316,6 +316,16 @@ describe('getEntryConfigItems の entry.yml の誤り', () => {
     ],
     ['type がない', '- toc: true\n', '（未指定）'],
     [
+      'toc が true でも false でもない',
+      '- type: articles\n  toc: no\n',
+      'toc は true か false にしてください（no）',
+    ],
+    [
+      '使えない項目がある',
+      '- type: articles\n  tco: false\n',
+      '使えない項目があります（tco）',
+    ],
+    [
       'generated の id が違う',
       '- type: generated\n  id: toc\n',
       'generated の id は',

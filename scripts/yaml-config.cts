@@ -54,6 +54,42 @@ function toText(value: unknown): string {
 }
 
 /**
+ * YAML の値が、文字列として読める値（文字列、数値）か、未指定（null を含む）かを返す。
+ */
+function isTextOrEmpty(value: unknown): boolean {
+  return (
+    value === undefined ||
+    value === null ||
+    typeof value === 'string' ||
+    typeof value === 'number'
+  )
+}
+
+/**
+ * record のキーのうち、allowedKeys にないもの（綴りの間違いなど）を返す。
+ */
+function findUnknownKeys(
+  record: Record<string, unknown>,
+  allowedKeys: readonly string[],
+): string[] {
+  return Object.keys(record).filter((key) => !allowedKeys.includes(key))
+}
+
+/**
+ * 設定の誤りをまとめて 1 つのエラーにする。
+ * 誤りのある設定でビルドすると意図しない本ができるため、警告ではなくエラーにして止める。
+ */
+function throwConfigErrors(configName: string, errors: string[]) {
+  if (errors.length === 0) return
+  throw new Error(
+    [
+      `${configName} の設定に誤りがあります。直してから、もう一度実行してください。`,
+      ...errors.map((error: string) => `- ${error}`),
+    ].join('\n'),
+  )
+}
+
+/**
  * ルートの配列、またはルートのオブジェクトの key の配列を取り出す。
  * どちらでもないときは空配列を返す。
  */
@@ -72,5 +108,8 @@ module.exports = {
   parseYaml,
   isRecord,
   toText,
+  isTextOrEmpty,
+  findUnknownKeys,
+  throwConfigErrors,
   getListFromYaml,
 }

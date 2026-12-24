@@ -7,7 +7,14 @@
 // import * as path from 'node:path' では動かないため、require でインポートする。
 const path = require('node:path')
 const { getManuscriptsPaths } = require('./manuscripts-paths.cts')
-const { readYamlFile, isRecord, toText } = require('./yaml-config.cts')
+const {
+  readYamlFile,
+  isRecord,
+  toText,
+  isTextOrEmpty,
+  findUnknownKeys,
+  throwConfigErrors,
+} = require('./yaml-config.cts')
 
 type ColophonRow = {
   label: string
@@ -35,9 +42,74 @@ const DEFAULT_ARTICLES_TOC = '{title}'
 const DEFAULT_PROFILE_TEMPLATE = '### {author}（{title}）\n\n{profile}'
 const DEFAULT_EDITION_HISTORY = '初版'
 
+/** book.yml に書ける、文字列の項目。 */
+const TEXT_KEYS = [
+  'title',
+  'author',
+  'articles_toc',
+  'profile_template',
+  'edition_history',
+  'copyright_year',
+] as const
+
+/** book.yml に書けるすべての項目。 */
+const BOOK_KEYS = [...TEXT_KEYS, 'colophon_rows'] as const
+
+const COLOPHON_ROW_KEYS = ['label', 'value'] as const
+
+/**
+ * book.yml の誤りを集める。
+ * 綴りの違う項目や、形の違う値を黙って既定値にすると、書いた設定が反映されないまま
+ * 本ができてしまうため、理由を返してエラーにする。
+ */
+function findBookConfigErrors(config: Record<string, unknown>): string[] {
+  const errors: string[] = []
+  const unknownKeys = findUnknownKeys(config, BOOK_KEYS)
+  if (unknownKeys.length > 0) {
+    errors.push(
+      `使えない項目があります（${unknownKeys.join('、')}）。使えるのは ${BOOK_KEYS.join('、')} です。`,
+    )
+  }
+  for (const key of TEXT_KEYS) {
+    if (!isTextOrEmpty(config[key])) {
+      errors.push(`${key} には文字列を書いてください。`)
+    }
+  }
+
+  const rows = config.colophon_rows
+  if (rows === undefined || rows === null) return errors
+  if (!Array.isArray(rows)) {
+    errors.push(
+      'colophon_rows には、label と value の組みの配列（- で始まる行）を書いてください。',
+    )
+    return errors
+  }
+  rows.forEach((row: unknown, index: number) => {
+    const position = `colophon_rows の ${index + 1} 番目`
+    if (!isRecord(row)) {
+      errors.push(`${position}: label と value を書いてください。`)
+      return
+    }
+    // require した isRecord では型が絞り込まれないため、明示する。
+    const record = row as Record<string, unknown>
+    const unknownRowKeys = findUnknownKeys(record, COLOPHON_ROW_KEYS)
+    if (unknownRowKeys.length > 0) {
+      errors.push(
+        `${position}: 使えない項目があります（${unknownRowKeys.join('、')}）。使えるのは label と value です。`,
+      )
+    }
+    for (const key of COLOPHON_ROW_KEYS) {
+      if (!isTextOrEmpty(record[key])) {
+        errors.push(`${position}: ${key} には文字列を書いてください。`)
+      }
+    }
+  })
+  return errors
+}
+
 /**
  * 複数行を書ける値（テンプレートや版の履歴）を返す。
- * 空白だけの文字列や、文字列と数値以外の値は、既定値にする。
+ * 未指定や、空白だけの文字列は、既定値にする。
  * YAML の `|` で書いた複数行の改行を保つため、前後の空白は取り除かない。
  */
 function toMultilineText(value: unknown, defaultValue: string) {
@@ -47,12 +119,12 @@ function toMultilineText(value: unknown, defaultValue: string) {
   return typeof value === 'string' ? value : String(value)
 }
 
-/** 奥付の行を、label と value の組みの配列にする。オブジェクトでない行は捨てる。 */
+/** 奥付の行を、label と value の組みの配列にする。 */
 function toColophonRows(value: unknown): ColophonRow[] {
   if (!Array.isArray(value)) {
     return []
   }
-  return value.filter(isRecord).map((row: Record<string, unknown>) => ({
+  return value.map((row: Record<string, unknown>) => ({
     label: toText(row.label),
     value: toText(row.value),
   }))
@@ -61,7 +133,7 @@ function toColophonRows(value: unknown): ColophonRow[] {
 /**
  * book.yml を読み込み、本の情報と生成の設定を返す。
  * タイトルは PDF の文書情報（PDF/X-1a で必須の Title）にも使うため、必須にする。
- * ほかの項目は省略でき、省略したときは既定値を使う。
+ * ほかの項目は省略でき、省略したときは既定値を使う。書いた項目に誤りがあればエラーにする。
  */
 function loadBookConfig(
   configPath: string = getManuscriptsPaths().bookConfigPath,
@@ -78,6 +150,7 @@ function loadBookConfig(
   if (title === '') {
     throw new Error(`${fileName} に本のタイトル（title）を書いてください。`)
   }
+  throwConfigErrors(fileName, findBookConfigErrors(config))
   return {
     title,
     author: toText(config.author),

@@ -140,12 +140,51 @@ describe('loadBookConfig の生成の設定', () => {
     expect(result.colophonRows).toEqual([{ label: '版', value: '2' }])
   })
 
-  test('colophon_rows のオブジェクトでない行は捨て、値のない項目は空文字にする', () => {
-    const result = load(
-      ['title: 本', 'colophon_rows:', '  - 文字列', '  - label: 表紙'].join(
-        '\n',
-      ),
-    )
+  test('colophon_rows の値のない項目は空文字にする', () => {
+    const result = load('title: 本\ncolophon_rows:\n  - label: 表紙\n')
     expect(result.colophonRows).toEqual([{ label: '表紙', value: '' }])
+  })
+
+  test('値を書いていない（null の）項目は、省略したときと同じにする', () => {
+    expect(
+      load('title: 本\nauthor:\nedition_history:\ncolophon_rows:\n'),
+    ).toEqual(load('title: 本\n'))
+  })
+
+  test.each([
+    ['綴りの違う項目', 'auther: 著者\n', '使えない項目があります（auther）'],
+    [
+      '文字列でない値',
+      'edition_history:\n  - 初版\n',
+      'edition_history には文字列を書いてください',
+    ],
+    [
+      '配列でない colophon_rows',
+      'colophon_rows:\n  label: 発行\n',
+      'colophon_rows には、label と value の組みの配列',
+    ],
+    [
+      'オブジェクトでない行',
+      'colophon_rows:\n  - label: 発行\n  - 文字列\n',
+      'colophon_rows の 2 番目: label と value を書いてください',
+    ],
+    [
+      '行の綴りの違う項目',
+      'colophon_rows:\n  - lable: 発行\n',
+      'colophon_rows の 1 番目: 使えない項目があります（lable）',
+    ],
+    [
+      '行の文字列でない値',
+      'colophon_rows:\n  - label: 発行\n    value: [a]\n',
+      'colophon_rows の 1 番目: value には文字列を書いてください',
+    ],
+  ])('%sは、理由を添えたエラーにする', (_, yaml, message) => {
+    expect(() => load(`title: 本\n${yaml}`)).toThrow(message)
+  })
+
+  test('複数の誤りは、まとめて 1 つのエラーにする', () => {
+    expect(() => load('title: 本\nauther: a\nauthor: [b]\n')).toThrow(
+      /book\.yml の設定に誤りがあります[\s\S]*auther[\s\S]*author には文字列/,
+    )
   })
 })
