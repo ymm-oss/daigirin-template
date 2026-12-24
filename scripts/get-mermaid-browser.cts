@@ -51,6 +51,8 @@ function getBrowserCacheDirs(
  */
 const CHROME_EXECUTABLES = [
   ['chrome-linux64', 'chrome'],
+  // Apple Silicon の Mac の Docker など。Chrome 153 より前は arm64 でも chrome-linux64 に入る。
+  ['chrome-linux-arm64', 'chrome'],
   [
     'chrome-mac-arm64',
     'Google Chrome for Testing.app',

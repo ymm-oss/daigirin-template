@@ -97,6 +97,16 @@ describe('Chrome の実行ファイルを探す', () => {
       expect(findChromeInCacheDir(tmpDir)).toBe(chrome)
     })
 
+    test('Linux（arm64）の Chrome を見つける', () => {
+      const chrome = touch(
+        'chrome',
+        'linux_arm-160.0.8195.19',
+        'chrome-linux-arm64',
+        'chrome',
+      )
+      expect(findChromeInCacheDir(tmpDir)).toBe(chrome)
+    })
+
     test('macOS の Chrome for Testing を見つける', () => {
       const chrome = touch(
         'chrome',
