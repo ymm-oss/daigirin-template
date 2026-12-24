@@ -155,19 +155,22 @@ export function createArticle(
 }
 
 if (isMain(import.meta.url)) {
-  const { manuscriptsDir } = getManuscriptsPaths()
   try {
     const { values, positionals } = parseArgs({
       args: process.argv.slice(2),
       options: {
         title: { type: 'string' },
         author: { type: 'string' },
+        // 参加表明の PR を作るとき（.github/scripts/create-entry-pr.sh）に、一時ディレクトリへ書き出すために使う。
+        'manuscripts-dir': { type: 'string' },
       },
       allowPositionals: true,
     })
+    const { manuscriptsDir } = getManuscriptsPaths(values['manuscripts-dir'])
     const { articlePath, imagesDir, addedToArticlesConfig } = createArticle(
       positionals[0],
       { title: values.title, author: values.author },
+      manuscriptsDir,
     )
     const relative = (p: string) =>
       `manuscripts/${path.relative(manuscriptsDir, p)}`
