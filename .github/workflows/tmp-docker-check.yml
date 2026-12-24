@@ -12,6 +12,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - run: sudo chown -R 1000:1000 book
       - name: first run installs
         run: make generate 2>&1 | tee 1.log; grep -q 'Link step' 1.log
@@ -21,10 +22,15 @@ jobs:
         run: sleep 2; touch yarn.lock; make generate 2>&1 | tee 3.log; grep -q 'YN0000' 3.log
       - name: then skips again
         run: make generate 2>&1 | tee 4.log; if grep -q 'YN0000' 4.log; then exit 1; fi
+      - name: merge the docker compose fix
+        run: |
+          git config user.name t; git config user.email t@example.com
+          git checkout -q -- . ; git fetch -q origin fix/make-no-auto-install
+          git merge -q --no-edit FETCH_HEAD
       - name: lint image is rebuilt when dependencies change
         run: |
           make lint > l1.log 2>&1 || true
-          grep -q 'problems' l1.log
+          tail -n 5 l1.log; grep -q 'problems' l1.log
           a=$(docker images -q textlint)
           make lint > l2.log 2>&1 || true
           b=$(docker images -q textlint)
