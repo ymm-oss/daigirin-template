@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 jobs:
-  after:
+  lint:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -13,29 +13,23 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - run: sudo chown -R 1000:1000 book
-      - name: first run installs
-        run: make generate 2>&1 | tee 1.log; grep -q 'Link step' 1.log
-      - name: second run skips
-        run: make generate 2>&1 | tee 2.log; if grep -q 'Link step' 2.log; then exit 1; fi
-      - name: newer yarn.lock installs again
-        run: sleep 2; touch yarn.lock; make generate 2>&1 | tee 3.log; grep -q 'YN0000' 3.log
-      - name: then skips again
-        run: make generate 2>&1 | tee 4.log; if grep -q 'YN0000' 4.log; then exit 1; fi
       - name: merge the docker compose fix
         run: |
-          git config user.name t; git config user.email t@example.com
-          git checkout -q -- . ; git fetch -q origin fix/make-no-auto-install
-          git merge -q --no-edit FETCH_HEAD
+          git config user.name t
+          git config user.email t@example.com
+          git fetch origin fix/make-no-auto-install
+          git merge --no-edit FETCH_HEAD
       - name: lint image is rebuilt when dependencies change
         run: |
           make lint > l1.log 2>&1 || true
-          tail -n 5 l1.log; grep -q 'problems' l1.log
-          a=$(docker images -q textlint)
+          tail -n 5 l1.log
+          grep -q 'problems' l1.log
+          a=$(docker images -q textlint:latest)
           make lint > l2.log 2>&1 || true
-          b=$(docker images -q textlint)
+          grep -q 'problems' l2.log
+          b=$(docker images -q textlint:latest)
           echo '# changed' >> yarn.lock
           make lint > l3.log 2>&1 || true
           c=$(docker images -q textlint:latest)
-          echo "$a / $b / $c"
+          echo "images: $a / $b / $c"
           [ "$a" = "$b" ] && [ "$b" != "$c" ]
