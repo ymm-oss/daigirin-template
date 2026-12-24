@@ -82,9 +82,10 @@ describe('buildArticleContent', () => {
       author: 'ゆめみ 太郎',
     })
     expect(readArticle('c.md', content)).toMatchObject({
-      title: 'Swift: <async> & #await',
+      title: 'Swift: &lt;async&gt; & #await',
       author: 'ゆめみ 太郎',
     })
+    expect(content).toContain('\n# Swift: &lt;async&gt; & #await\n')
     expect(content).toContain(
       '<div class="doc-title">Swift: &lt;async&gt; &amp; #await</div>',
     )

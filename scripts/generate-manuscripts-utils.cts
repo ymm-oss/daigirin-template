@@ -9,8 +9,11 @@ const { parseYaml, isRecord, toText } = require('./yaml-config.cts')
 type Article = {
   /** articles ディレクトリからの相対パス（例: sample0.md）。 */
   file: string
+  /** 記事タイトル（Markdown）。 */
   title: string
+  /** 著者名（Markdown）。 */
   author: string
+  /** 自己紹介（Markdown）。 */
   profile: string
 }
 
@@ -97,8 +100,29 @@ function findFirstHeading(content: string) {
 }
 
 /**
- * 記事タイトルを決定する。
+ * 文字列を、Markdown や HTML の記法として解釈されず、そのままの文字で表示される Markdown にする。
+ * 例: Array<Int> の <Int> は、そのまま書くと HTML のタグとみなされて表示されない。
+ * バックスラッシュでエスケープしないのは、book.yml のテンプレートで HTML のブロックの中に
+ * 埋め込まれると、バックスラッシュがそのまま表示されるため。文字参照はどちらでも正しく表示される。
+ * snake_case の _ や C# の # など、記法にならない文字は、生成したファイルを読みやすくするため変えない。
+ */
+function escapeMarkdown(text: string) {
+  return text.replace(
+    /[<>\\`*$[\]]|&(?=#?\w+;)|~(?=~)|(?<=~)~|(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])|\{(?=[^{}]*\|)|(?<=^|\s)#(?=#*\s*$)/g,
+    (char: string) => {
+      if (char === '<') return '&lt;'
+      if (char === '>') return '&gt;'
+      if (char === '&') return '&amp;'
+      return `&#${char.charCodeAt(0)};`
+    },
+  )
+}
+
+/**
+ * 記事タイトルを決定し、Markdown として返す。
  * front matter の title、本文中の H1、ファイル名（拡張子なし）の順で採用する。
+ * front matter の title とファイル名は記法を含まない文字列として扱い、
+ * H1 は、本文の見出しと同じ表示になるよう、書かれた Markdown のまま使う。
  */
 function resolveArticleTitle(
   frontMatter: Record<string, unknown>,
@@ -106,18 +130,18 @@ function resolveArticleTitle(
   fileName: string,
 ) {
   return (
-    toText(frontMatter.title) ||
+    escapeMarkdown(toText(frontMatter.title)) ||
     findFirstHeading(content) ||
-    fileName.replace(/\.md$/, '')
+    escapeMarkdown(fileName.replace(/\.md$/, ''))
   )
 }
 
 /**
- * front matter から著者名を取得する。
+ * front matter から著者名を取得し、Markdown として返す。
  * 値がない場合は空文字を返す。
  */
 function resolveArticleAuthor(frontMatter: Record<string, unknown>) {
-  return toText(frontMatter.author)
+  return escapeMarkdown(toText(frontMatter.author))
 }
 
 /**
@@ -147,9 +171,12 @@ function applyTemplate(template: string, values: Record<string, string>) {
 /**
  * Markdown のリンクの文字列（[...] の中）で特別な意味を持つ文字をエスケープする。
  * タイトルに [ や ] があっても、リンクが壊れないようにする。
+ * すでにバックスラッシュでエスケープされている文字は、二重にエスケープしない。
  */
 function escapeLinkText(text: string) {
-  return text.replace(/[\\[\]]/g, '\\$&')
+  return text.replace(/\\[!-/:-@[-`{-~]|[\\[\]]/g, (match: string) =>
+    match.length > 1 ? match : `\\${match}`,
+  )
 }
 
 /**
@@ -191,12 +218,12 @@ function generateIndex(
         ),
       )
     }
-    return [tocLine(item.title, `../${item.file}`)]
+    return [tocLine(escapeMarkdown(item.title), `../${item.file}`)]
   })
 
   return [
     ...GENERATED_HEADER,
-    `# ${book.title}`,
+    `# ${escapeMarkdown(book.title)}`,
     '',
     '<nav id="toc" role="doc-toc">',
     '',
@@ -320,7 +347,7 @@ function generateColophon(
     '',
     '<section class="colophon">',
     '',
-    `## ${book.title}`,
+    `## ${escapeMarkdown(book.title)}`,
     '',
     toHardLineBreaks(book.editionHistory),
     '',
@@ -334,7 +361,7 @@ function generateColophon(
     '',
     '<!-- textlint-disable ja-technical-writing/ja-no-mixed-period -->',
     '',
-    `© ${yearPart}${book.author}`,
+    `© ${yearPart}${escapeMarkdown(book.author)}`,
     '',
     '<!-- textlint-enable: ja-technical-writing/ja-no-mixed-period -->',
     '',
@@ -350,6 +377,7 @@ module.exports = {
   resolveArticleAuthor,
   readArticle,
   applyTemplate,
+  escapeMarkdown,
   escapeLinkText,
   toHardLineBreaks,
   getArticlesTocLabel,
