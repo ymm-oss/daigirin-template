@@ -21,12 +21,13 @@ NODE_IMAGE_NAME := node
 NODE_IMAGE_TAG := 24-alpine
 
 DOCKER = \
-	@$(MAKE) prepare_docker; \
-	$(shell command -v docker)
+	@$(MAKE) --no-print-directory prepare_docker && \
+	docker
 
+# Docker Compose は、docker のプラグイン（docker compose）があれば使い、なければ単体のコマンド（docker-compose）を使う。
 DOCKER_COMPOSE = \
-	@$(MAKE) prepare_docker; \
-	$(shell command -v docker-compose -f $(DOCKER_COMPOSE_PATH))
+	@$(MAKE) --no-print-directory prepare_docker && \
+	$(if $(shell docker compose version 2>/dev/null),docker compose,docker-compose) -f $(DOCKER_COMPOSE_PATH)
 
 VIVLIOSTYLE_CLI = $(DOCKER) run \
 	--rm \
@@ -174,42 +175,31 @@ clean_docker:
 		fi; \
 	done
 
+# 利用者の環境を勝手に変えないよう、Docker のインストールは、ほかのコマンドから自動では行わない。
+.PHONY: install_docker
+## Docker と Colima を Homebrew でインストールする（macOS で Docker がないとき）
+install_docker:
+	@command -v brew >/dev/null 2>&1 || { \
+		echo "Homebrew が見つかりません。https://brew.sh/ の手順でインストールしてから、もう一度実行してください。" >&2; \
+		exit 1; \
+	}
+	brew install docker docker-compose colima
+
 # Internal Commands
 
-.PHONY: install_brew
-install_brew:
-	@if ! command -v brew >/dev/null 2>&1; then \
-		/bin/bash -c "$$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"; \
-	fi
-
-.PHONY: install_docker
-install_docker:
-	@if ! command -v docker >/dev/null 2>&1; then \
-		brew install docker; \
-	fi
-
-.PHONY: install_docker-compose
-install_docker-compose:
-	@if ! command -v docker-compose >/dev/null 2>&1; then \
-		brew install docker-compose; \
-	fi
-
-.PHONY: install_colima
-install_colima:
-	@if ! command -v colima >/dev/null 2>&1; then \
-		brew install colima; \
-	fi
-
-.PHONY: start_colima
-start_colima:
-	@if [ $$(colima status 2>&1 | grep -c "not running") -eq 1 ]; then \
-		colima start; \
-	fi
-
+# Docker を使えるかを確かめる。起動していないときは、Colima が入っていれば起動する。
+# Docker Desktop など、Colima 以外で動いている Docker はそのまま使う。
 .PHONY: prepare_docker
-prepare_docker: \
-	install_brew \
-	install_docker \
-	install_docker-compose \
-	install_colima \
-	start_colima
+prepare_docker:
+	@command -v docker >/dev/null 2>&1 || { \
+		echo "Docker が見つかりません。Docker Desktop などをインストールするか、macOS では make install_docker を実行してください（Homebrew で Docker と Colima を入れます）。" >&2; \
+		exit 1; \
+	}
+	@docker info >/dev/null 2>&1 || { \
+		if command -v colima >/dev/null 2>&1; then \
+			colima start; \
+		else \
+			echo "Docker に接続できません。Docker が起動しているかを確かめてください（docker info でエラーの詳細を見られます）。" >&2; \
+			exit 1; \
+		fi; \
+	}
