@@ -24,6 +24,8 @@ const url = args[1] ?? ''
 const articlesYml = path.join(dir, 'articles.yml')
 if (args[0] === 'pr') console.log('https://example.com/pull/1')
 else if (url.includes('?recursive=1')) process.stdout.write(fs.readFileSync(path.join(dir, 'paths'), 'utf8'))
+else if (url === 'users/nobody') process.exit(1)
+else if (url.startsWith('users/')) console.log(url.slice(6).toLowerCase())
 else if (url.includes('/contents/')) process.stdout.write(fs.readFileSync(articlesYml, 'utf8'))
 else console.log('sha-of-' + url.split('/').slice(4).join('-'))
 `
@@ -56,7 +58,7 @@ describe('create-entry-pr.sh', () => {
         'o/r',
         '--base',
         'main',
-        '--login',
+        '--actor',
         'alice',
         ...args,
       ],
@@ -87,6 +89,8 @@ describe('create-entry-pr.sh', () => {
       ),
       commit: find('api', 'repos/o/r/git/commits')?.args,
       ref: find('api', 'repos/o/r/git/refs')?.args,
+      prCreate: find('pr', 'create')?.args,
+      prEdit: find('pr', 'edit')?.args,
       prBody: find('pr', 'create')?.args.at(-1),
     }
   }
@@ -148,6 +152,29 @@ describe('create-entry-pr.sh', () => {
     ])
   })
 
+  test('GitHub ID を指定すると、その人の参加表明を代理で作る', () => {
+    const { status, files, commit, ref, prCreate, prEdit, prBody } = run(
+      '--login',
+      ' @Bob ',
+      '--article',
+      'a',
+    )
+    expect(status).toBe(0)
+    expect(ref?.join(' ')).toContain('refs/heads/entry/bob-')
+    expect(commit).toContain('message=参加表明: @bob')
+    expect(files?.[0][1]).toBe(buildArticleContent('a', { author: 'bob' }))
+    expect(prCreate).toContain('[エントリー] @bob')
+    expect(prEdit?.slice(-2)).toEqual(['--add-assignee', 'bob'])
+    expect(prBody).toContain('@alice が代理で作成しました')
+  })
+
+  test('自分の GitHub ID を指定したときは、代理とみなさない', () => {
+    const { status, prBody } = run('--login', 'Alice')
+    expect(status).toBe(0)
+    expect(prBody).toContain('@alice は、執筆に参加します')
+    expect(prBody).not.toContain('代理')
+  })
+
   test.each([
     {
       name: '同じ名前の記事がある',
@@ -158,6 +185,16 @@ describe('create-entry-pr.sh', () => {
       name: '使えない文字がある',
       args: ['--article', '私の記事'],
       message: '英数字',
+    },
+    {
+      name: '参加する人の GitHub ID がない',
+      args: ['--login', 'nobody'],
+      message: 'nobody',
+    },
+    {
+      name: '参加する人の GitHub ID に使えない文字がある',
+      args: ['--login', '../user'],
+      message: '見つかりません',
     },
     {
       name: 'ファイル名がなくタイトルだけある',

@@ -1,5 +1,6 @@
 # 参加表明用のドラフト PR を作成する。記事のファイル名を入力すると、記事のひな形も入れる。
 # GitHub の Actions タブから「Run workflow」を実行すると、実行者の参加表明 PR が作成される。
+# 参加する人の GitHub ID を入力すると、その人の参加表明 PR を代理で作成する。
 #
 # 注意:
 #   リポジトリの Settings > Actions > General > Workflow permissions で
@@ -10,8 +11,12 @@ name: Create Entry Pull-Request
 on:
   workflow_dispatch:
     inputs:
+      login:
+        description: '参加する人の GitHub ID（代理で作るときだけ入力。空なら実行した人）'
+        required: false
+        type: string
       name:
-        description: '表示名（任意。PR のタイトルと本文に記載されます）'
+        description: '参加する人の表示名（任意。PR のタイトルと本文に記載されます）'
         required: false
         type: string
       message:
@@ -61,13 +66,14 @@ jobs:
         run: |
           yarn install --immutable
 
-      # 実行者の参加表明 PR を作成する
+      # 参加表明 PR を作成する
       - name: Create entry PR
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           BASE: ${{ github.event.repository.default_branch }}
-          LOGIN: ${{ github.actor }}
+          ACTOR: ${{ github.actor }}
+          LOGIN: ${{ inputs.login }}
           NAME: ${{ inputs.name }}
           MESSAGE: ${{ inputs.message }}
           ARTICLE: ${{ inputs.article }}
@@ -76,6 +82,7 @@ jobs:
           bash .github/scripts/create-entry-pr.sh \
             --repo "$REPO" \
             --base "$BASE" \
+            --actor "$ACTOR" \
             --login "$LOGIN" \
             --name "$NAME" \
             --message "$MESSAGE" \

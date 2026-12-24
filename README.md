@@ -18,6 +18,8 @@
 - **記事のファイル名を指定したとき**: 原稿のひな形と画像のディレクトリを入れます（「記事のひな形を作る」と同じもの）。著者名には表示名（なければ GitHub ID）が入ります。執筆を始めるときは、このブランチのひな形を編集してください。
 - **指定しないとき**: 空コミットだけの PR になります。執筆を始めるときは、このブランチに原稿を追加してください。
 
+GitHub や AI エージェントに慣れていない人の参加表明は、ほかの人が代理で作れます。GitHub Actions では「参加する人の GitHub ID」に、シェルでは `--login` に、参加する人の GitHub ID を指定します。PR のタイトルと担当者は参加する人になり、本文に代理で作った人を書きます。
+
 なお、GitHub Actions で PR を作成するには、リポジトリの Settings > Actions > General > Workflow permissions で「Allow GitHub Actions to create and approve pull requests」を有効にしてください。
 
 ## PDF の生成方法

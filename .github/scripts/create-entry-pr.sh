@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # 参加表明用のドラフト PR を作成する。
 # 作業中のブランチやファイルに影響しないよう、GitHub API 経由でブランチとコミットを作成する。
+# --login に別の人の GitHub ID を付けると、その人の参加表明を代理で作る。
 # --article を付けると、記事のひな形（yarn new:article と同じもの）を入れたコミットにする。付けないと空コミットにする。
 #
 # 使い方:
-#   .github/scripts/create-entry-pr.sh [--login <GitHub ID>] [--name <表示名>] [--message <ひとこと>] [--article <記事のファイル名>] [--title <記事のタイトル>] [--repo <owner/repo>] [--base <ブランチ>]
+#   .github/scripts/create-entry-pr.sh [--login <参加する人の GitHub ID>] [--name <表示名>] [--message <ひとこと>] [--article <記事のファイル名>] [--title <記事のタイトル>] [--repo <owner/repo>] [--base <ブランチ>]
 #
 # 必要なもの:
 #   - GitHub CLI (gh) と、対象リポジトリへの書き込み権限を持つ認証情報（GH_TOKEN または gh auth login）
@@ -13,6 +14,8 @@
 set -euo pipefail
 
 LOGIN=""
+# PR を作る人（既定は gh の認証情報の人）。GitHub Actions のトークンでは調べられないため、ワークフローから渡す。
+ACTOR=""
 NAME=""
 MESSAGE=""
 ARTICLE=""
@@ -23,13 +26,14 @@ BASE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --login) LOGIN="$2"; shift 2 ;;
+    --actor) ACTOR="$2"; shift 2 ;;
     --name) NAME="$2"; shift 2 ;;
     --message) MESSAGE="$2"; shift 2 ;;
     --article) ARTICLE="$2"; shift 2 ;;
     --title) ARTICLE_TITLE="$2"; shift 2 ;;
     --repo) REPO="$2"; shift 2 ;;
     --base) BASE="$2"; shift 2 ;;
-    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
     *) echo "エラー: 不明な引数です: $1" >&2; exit 1 ;;
   esac
 done
@@ -53,8 +57,22 @@ fi
 if [ -z "$BASE" ]; then
   BASE=$(gh api "repos/${REPO}" --jq .default_branch)
 fi
+if [ -z "$ACTOR" ]; then
+  ACTOR=$(gh api user --jq .login)
+fi
+# 前後の空白と、先頭の @ を除く
+LOGIN=$(printf '%s' "$LOGIN" | sed -E 's/^[[:space:]]*@?//; s/[[:space:]]+$//')
 if [ -z "$LOGIN" ]; then
-  LOGIN=$(gh api user --jq .login)
+  LOGIN="$ACTOR"
+else
+  # GitHub ID に使えない文字は、API の URL に入れる前に断る。
+  if ! printf '%s' "$LOGIN" | grep -Eq '^[A-Za-z0-9-]+$' \
+    || ! CANONICAL_LOGIN=$(gh api "users/${LOGIN}" --jq .login 2> /dev/null); then
+    echo "エラー: GitHub ID（${LOGIN}）が見つかりません。綴りを確かめてください。" >&2
+    exit 1
+  fi
+  # 大文字と小文字の違いで、本人を別の人とみなさないよう、登録されている表記にそろえる。
+  LOGIN="$CANONICAL_LOGIN"
 fi
 
 # 一人で複数の記事を書く場合があり、また PR を閉じてもブランチは残るため、日時を付けて毎回別のブランチにする。
@@ -121,6 +139,11 @@ if [ -n "$ARTICLE_NAME" ]; then
 else
   NOTES="- 空コミットのみの状態ではマージしないでください。
 - 執筆を始めるときは、このブランチ \`${BRANCH}\` に原稿を追加してください。"
+fi
+
+if [ "$LOGIN" != "$ACTOR" ]; then
+  NOTES="- @${ACTOR} が代理で作成しました。
+${NOTES}"
 fi
 
 COMMIT_SHA=$(gh api "repos/${REPO}/git/commits" \
