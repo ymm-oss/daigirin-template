@@ -45,6 +45,10 @@ NODE_RUN = $(DOCKER) run \
 	-w /local \
 	$(NODE_IMAGE_NAME):$(NODE_IMAGE_TAG) \
 
+# node_modules が yarn.lock より新しいかを、Yarn がインストールのときに書く状態ファイルの日時で確かめる。
+# 中身が変わらないインストールでは Yarn が状態ファイルを書き直さないため、インストールしたあとに日時を更新する。
+YARN_STATE := node_modules/.yarn-state.yml
+
 # Commands
 
 default: help
@@ -61,15 +65,17 @@ run: \
 	pdf \
 	open
 
+# 依存（yarn.lock）を更新したあとに古いイメージを使い続けないよう、毎回ビルドする。変更がなければキャッシュが使われる。
 .PHONY: lint
 ## textlintを実行
 lint:
+	$(DOCKER_COMPOSE) build --quiet lint
 	$(DOCKER_COMPOSE) run --rm lint
 
 .PHONY: install_node_modules
-## node_modules が無ければインストール
+## node_modules が無いか、yarn.lock より古ければインストール
 install_node_modules:
-	$(NODE_RUN) sh -lc '[ -d node_modules ] && [ "$$(ls -A node_modules 2>/dev/null)" ] || node $(YARN_RELEASE) install --immutable'
+	$(NODE_RUN) sh -lc '[ $(YARN_STATE) -nt yarn.lock ] || { node $(YARN_RELEASE) install --immutable && touch $(YARN_STATE); }'
 
 .PHONY: generate
 ## 原稿の自動生成（index.md, authors.md, colophon.md）
