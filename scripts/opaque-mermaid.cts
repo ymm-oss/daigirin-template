@@ -10,6 +10,7 @@
  * - 半透明の色（rgba()、hsla()、8 桁・4 桁の 16 進数）は、白の上に重ねたときの不透明な色にする。
  * - 不透明度（opacity、fill-opacity、stroke-opacity、stop-opacity）は 1 にする。
  *   下にある色が分からないため、白の上に重ねた色にはできない。
+ *   0 のときは隠すための指定なので、1 にせず、visibility: hidden や fill: none で隠す。
  * - 塗りと線の transparent は none にする。Chrome は transparent を、不透明度 0 の塗りとして PDF に書くため。
  * - フィルター（影の drop-shadow など）を外す。ぼかした影は半透明で描かれるため。
  *   印刷では影がなくても図の意味は変わらない。
@@ -61,10 +62,10 @@ function splitArgs(args: string): string[] {
     .filter((arg) => arg !== '')
 }
 
-/** SVG の文字列から透明効果を取り除く */
-function makeSvgOpaque(svg: string): string {
+/** 半透明の色を、白の上に重ねたときの不透明な色にする */
+function makeColorsOpaque(value: string): string {
   return (
-    svg
+    value
       // rgba(r, g, b, a)、rgb(r g b / a)
       .replace(/rgba?\(([^()]*)\)/gi, (match, args: string) => {
         const parts = splitArgs(args)
@@ -86,10 +87,9 @@ function makeSvgOpaque(svg: string): string {
         if (![alpha, h, s, l].every(Number.isFinite)) return match
         return toRgb(hslToRgb(h, s, l), alpha)
       })
-      // #rrggbbaa、#rgba。id の参照（url(#id)、href='#id'）と区別するため、
-      // 16 進数の文字だけからなる 8 桁・4 桁のものに限る。
+      // #rrggbbaa、#rgba。id の参照（url(#abcd)）と文字参照（&#8217;）は色ではない。
       .replace(
-        /#([0-9a-f]{8}|[0-9a-f]{4})(?![0-9a-z_-])/gi,
+        /(?<!url\(\s*["']?|&)#([0-9a-f]{8}|[0-9a-f]{4})(?![0-9a-z_-])/gi,
         (_match, hex: string) => {
           const full =
             hex.length === 4
@@ -104,31 +104,115 @@ function makeSvgOpaque(svg: string): string {
           return toRgb([r, g, b], a / 255)
         },
       )
-      // CSS の opacity: 0.5、fill-opacity: 50% など
+  )
+}
+
+/**
+ * 不透明度 0 で隠している要素を、透明効果を使わずに隠す CSS の宣言。
+ * 不透明度を 1 にすると、見えないはずの要素（architecture の図の分岐点など）が現れるため。
+ */
+const HIDDEN_DECLARATIONS: Record<string, string> = {
+  opacity: 'visibility: hidden !important',
+  'fill-opacity': 'fill: none !important',
+  'stroke-opacity': 'stroke: none !important',
+  'stop-opacity': 'stop-color: #fff !important',
+}
+
+/** CSS の宣言の並び（{ } の中や style 属性の値）から透明効果を取り除く */
+function makeDeclarationsOpaque(css: string): string {
+  return (
+    makeColorsOpaque(css)
+      // opacity: 0.5、fill-opacity: 50% など
       .replace(
-        /(^|[^a-z-])((?:fill-|stroke-|stop-)?opacity)\s*:\s*[0-9.]+%?/gi,
-        '$1$2: 1',
+        /(^|[^a-z-])((?:fill-|stroke-|stop-)?opacity)\s*:\s*([0-9.]+%?)(\s*!important)?/gi,
+        (
+          _match,
+          before: string,
+          property: string,
+          value: string,
+          important = '',
+        ) =>
+          parseAlpha(value) === 0
+            ? `${before}${HIDDEN_DECLARATIONS[property.toLowerCase()]}`
+            : `${before}${property}: 1${important}`,
       )
-      // 属性の opacity="0.5"、fill-opacity='0.5' など
-      .replace(
-        /(\s)((?:fill-|stroke-|stop-)?opacity)\s*=\s*(["'])[^"']*\3/gi,
-        '$1$2=$31$3',
-      )
-      // CSS の fill: transparent、属性の stroke='transparent' など
-      .replace(
-        /(^|[^a-z-])(fill|stroke)(\s*:\s*|\s*=\s*["'])transparent/gi,
-        '$1$2$3none',
-      )
-      // CSS の filter: drop-shadow(1px 2px 2px rgb(0, 0, 0)) など。
+      // fill: transparent など
+      .replace(/(^|[^a-z-])(fill|stroke)(\s*:\s*)transparent/gi, '$1$2$3none')
+      // filter: drop-shadow(1px 2px 2px rgb(0, 0, 0)) など。
       // 値の中の括弧は 2 段（drop-shadow の中の rgb）まで読む。
       .replace(
         /(^|[^a-z-])filter\s*:\s*(?:[^;{}()]|\((?:[^()]|\([^()]*\))*\))+/gi,
         '$1filter: none',
       )
-      // 属性の filter="url(#id)"
-      .replace(/\sfilter\s*=\s*(["'])[^"']*\1/gi, '')
-      // CSS の shape-rendering: crispEdges、属性の shape-rendering="crispEdges"
-      .replace(/(shape-rendering)(\s*:\s*|\s*=\s*["'])crispEdges/gi, '$1$2auto')
+      .replace(/(shape-rendering\s*:\s*)crispEdges/gi, '$1auto')
+  )
+}
+
+const COLOR_ATTRIBUTES = new Set([
+  'fill',
+  'stroke',
+  'color',
+  'stop-color',
+  'flood-color',
+  'lighting-color',
+])
+
+/** 開始タグの属性から透明効果を取り除く */
+function makeTagOpaque(tag: string): string {
+  const hidden: string[] = []
+  const opaque = tag.replace(
+    /(\s+)([a-z:-]+)(\s*=\s*)(?:"([^"]*)"|'([^']*)')/gi,
+    (match, space, attribute, equal, doubleQuoted, singleQuoted) => {
+      const quote = doubleQuoted === undefined ? "'" : '"'
+      const value: string = doubleQuoted ?? singleQuoted
+      const name: string = attribute.toLowerCase()
+      const write = (next: string) =>
+        `${space}${attribute}${equal}${quote}${next}${quote}`
+
+      if (name === 'filter') return ''
+      if (name === 'style') return write(makeDeclarationsOpaque(value))
+      if (Object.hasOwn(HIDDEN_DECLARATIONS, name)) {
+        if (parseAlpha(value) === 0) hidden.push(HIDDEN_DECLARATIONS[name])
+        return write('1')
+      }
+      if (COLOR_ATTRIBUTES.has(name)) {
+        const isPaint = name === 'fill' || name === 'stroke'
+        return isPaint && value.trim().toLowerCase() === 'transparent'
+          ? write('none')
+          : write(makeColorsOpaque(value))
+      }
+      if (name === 'shape-rendering' && value.trim() === 'crispEdges') {
+        return write('auto')
+      }
+      return match
+    },
+  )
+  if (hidden.length === 0) return opaque
+
+  // 図の <style> の指定より優先されるよう、属性ではなく style 属性に書く。
+  const declarations = hidden.join('; ')
+  const stylePattern = /(\sstyle\s*=\s*)(["'])/i
+  return stylePattern.test(opaque)
+    ? opaque.replace(stylePattern, `$1$2${declarations}; `)
+    : opaque.replace(/\s*\/?>$/, (end) => ` style="${declarations}"${end}`)
+}
+
+/**
+ * SVG の文字列から透明効果を取り除く。
+ * 図の中の文字（「Issue #1234」など）を色の指定と取り違えて書き換えないよう、
+ * CSS（<style> の { } の中）と、開始タグの属性だけを書き換える。
+ */
+function makeSvgOpaque(svg: string): string {
+  return svg.replace(
+    /<!--[\s\S]*?-->|(<style\b[^>]*>)([\s\S]*?)(<\/style>)|<[a-z](?:"[^"]*"|'[^']*'|[^'">])*>/gi,
+    (match, styleOpen?: string, css?: string, styleClose?: string) => {
+      if (match.startsWith('<!--')) return match
+      if (styleOpen !== undefined && css !== undefined) {
+        const opaqueCss = css.replace(/\{[^{}]*\}/g, makeDeclarationsOpaque)
+        return `${styleOpen}${opaqueCss}${styleClose}`
+      }
+      return makeTagOpaque(match)
+    },
   )
 }
 
