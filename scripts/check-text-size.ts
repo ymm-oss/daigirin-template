@@ -2,22 +2,25 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  decodePDFRawStream,
-  PDFArray,
-  PDFDict,
+  type PDFDict,
   PDFDocument,
-  PDFName,
-  type PDFNumber,
   type PDFObject,
   PDFRawStream,
-  PDFRef,
 } from 'pdf-lib'
 import {
+  formMatrix,
+  formResources,
   identity,
+  lookup,
   type Matrix,
+  maxFormDepth,
   multiply,
-  tokenizeContentStream,
-} from './check-press-pdf.ts'
+  name,
+  type PdfContext,
+  readOperations,
+  textShowingOperators,
+  xObjectRef,
+} from './pdf-utils.ts'
 
 /**
  * PDF の中の小さすぎる文字を探すスクリプト
@@ -36,9 +39,6 @@ export const defaultMinTextSize = 4
 
 const defaultPdfPath = 'book/output/ebook.pdf'
 
-/** フォームが自分自身を描くような壊れた PDF で、無限に再帰しないための上限 */
-const maxFormDepth = 16
-
 export type SmallTextPage = {
   /** 1 始まりのページ番号 */
   page: number
@@ -48,103 +48,60 @@ export type SmallTextPage = {
   count: number
 }
 
-type Context = {
-  doc: PDFDocument
-}
-
-const name = (value: string) => PDFName.of(value)
-
-const lookup = (ctx: Context, value: PDFObject | undefined) =>
-  value instanceof PDFRef ? ctx.doc.context.lookup(value) : value
-
-const lookupDict = (ctx: Context, value: PDFObject | undefined) => {
-  const resolved = lookup(ctx, value)
-  if (resolved instanceof PDFDict) return resolved
-  if (resolved instanceof PDFRawStream) return resolved.dict
-  return undefined
-}
-
 /** 変換行列で、長さが何倍になるか（面積の拡大率の平方根） */
 const scaleOf = (m: Matrix) => Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]))
-
-const textShowingOperators = new Set(['Tj', 'TJ', "'", '"'])
 
 /**
  * コンテンツストリームを変換行列をたどりながら読み、文字を描く命令ごとに、
  * 実際に描かれる文字の大きさ（pt）を集める。フォーム XObject の中も再帰的にたどる。
  */
 const collectTextSizes = (
-  ctx: Context,
+  ctx: PdfContext,
   stream: PDFObject | undefined,
   resources: PDFDict | undefined,
   initial: Matrix,
   sizes: number[],
   depth = 0,
 ) => {
-  const streams = lookup(ctx, stream)
-  const list =
-    streams instanceof PDFArray
-      ? streams.asArray().map((item) => lookup(ctx, item))
-      : [streams]
   let ctm = initial
   let fontSize = 0
   let textMatrix: Matrix = identity
   const stack: Array<{ ctm: Matrix; fontSize: number }> = []
-  for (const item of list) {
-    if (!(item instanceof PDFRawStream)) continue
-    const content = decodePDFRawStream(item).decode()
-    for (const { operator, operands } of tokenizeContentStream(content)) {
-      if (operator === 'q') {
-        // フォントサイズはグラフィックス状態の一部なので、q と Q で保存・復元される。
-        stack.push({ ctm, fontSize })
-      } else if (operator === 'Q') {
-        const saved = stack.pop()
-        if (saved) ({ ctm, fontSize } = saved)
-      } else if (operator === 'cm') {
-        ctm = multiply(operands.slice(-6).map(Number) as Matrix, ctm)
-      } else if (operator === 'BT') {
-        textMatrix = identity
-      } else if (operator === 'Tf') {
-        fontSize = Number(operands.at(-1))
-      } else if (operator === 'Tm') {
-        textMatrix = operands.slice(-6).map(Number) as Matrix
-      } else if (textShowingOperators.has(operator)) {
-        // Td・TD・T* は文字の位置を動かすだけで、大きさは変えないため追わない。
-        const size = Math.abs(fontSize) * scaleOf(multiply(textMatrix, ctm))
-        if (Number.isFinite(size) && size > 0) sizes.push(size)
-      } else if (operator === 'Do' && depth < maxFormDepth) {
-        const xObjectName = operands.at(-1)
-        const xObjects = lookupDict(ctx, resources?.get(name('XObject')))
-        const xObject = lookup(
-          ctx,
-          xObjectName ? xObjects?.get(name(xObjectName.slice(1))) : undefined,
-        )
-        if (
-          !(xObject instanceof PDFRawStream) ||
-          xObject.dict.get(name('Subtype'))?.toString() !== '/Form'
-        ) {
-          continue
-        }
-        const matrix = lookup(ctx, xObject.dict.get(name('Matrix')))
-        const formMatrix =
-          matrix instanceof PDFArray
-            ? (matrix
-                .asArray()
-                .map((value) =>
-                  (lookup(ctx, value) as PDFNumber).asNumber(),
-                ) as Matrix)
-            : identity
-        const formResources =
-          lookupDict(ctx, xObject.dict.get(name('Resources'))) ?? resources
-        collectTextSizes(
-          ctx,
-          xObject,
-          formResources,
-          multiply(formMatrix, ctm),
-          sizes,
-          depth + 1,
-        )
+  for (const { operator, operands } of readOperations(ctx, stream)) {
+    if (operator === 'q') {
+      // フォントサイズはグラフィックス状態の一部なので、q と Q で保存・復元される。
+      stack.push({ ctm, fontSize })
+    } else if (operator === 'Q') {
+      const saved = stack.pop()
+      if (saved) ({ ctm, fontSize } = saved)
+    } else if (operator === 'cm') {
+      ctm = multiply(operands.slice(-6).map(Number) as Matrix, ctm)
+    } else if (operator === 'BT') {
+      textMatrix = identity
+    } else if (operator === 'Tf') {
+      fontSize = Number(operands.at(-1))
+    } else if (operator === 'Tm') {
+      textMatrix = operands.slice(-6).map(Number) as Matrix
+    } else if (textShowingOperators.has(operator)) {
+      // Td・TD・T* は文字の位置を動かすだけで、大きさは変えないため追わない。
+      const size = Math.abs(fontSize) * scaleOf(multiply(textMatrix, ctm))
+      if (Number.isFinite(size) && size > 0) sizes.push(size)
+    } else if (operator === 'Do' && depth < maxFormDepth) {
+      const xObject = lookup(ctx, xObjectRef(ctx, resources, operands))
+      if (
+        !(xObject instanceof PDFRawStream) ||
+        xObject.dict.get(name('Subtype'))?.toString() !== '/Form'
+      ) {
+        continue
       }
+      collectTextSizes(
+        ctx,
+        xObject,
+        formResources(ctx, xObject, resources),
+        multiply(formMatrix(ctx, xObject), ctm),
+        sizes,
+        depth + 1,
+      )
     }
   }
 }
@@ -157,7 +114,7 @@ export const findSmallTextPages = async (
   minSize: number = defaultMinTextSize,
 ): Promise<SmallTextPage[]> => {
   const doc = await PDFDocument.load(pdfBytes, { updateMetadata: false })
-  const ctx: Context = { doc }
+  const ctx: PdfContext = { doc }
   const result: SmallTextPage[] = []
   doc.getPages().forEach((page, index) => {
     const sizes: number[] = []

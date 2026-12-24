@@ -4,14 +4,23 @@ import { fileURLToPath } from 'node:url'
 import {
   decodePDFRawStream,
   PDFArray,
-  PDFDict,
+  type PDFDict,
   PDFDocument,
   PDFName,
   type PDFObject,
   PDFRawStream,
-  PDFRef,
 } from 'pdf-lib'
-import { tokenizeContentStream } from './check-press-pdf.ts'
+import {
+  formResources,
+  lookup,
+  lookupDict,
+  maxFormDepth,
+  name,
+  type PdfContext,
+  readOperations,
+  textShowingOperators,
+  xObjectRef,
+} from './pdf-utils.ts'
 
 /**
  * PDF の中の豆腐（字形がなく □ などで描かれた文字）を探すスクリプト
@@ -29,9 +38,6 @@ import { tokenizeContentStream } from './check-press-pdf.ts'
 
 const defaultPdfPath = 'book/output/ebook.pdf'
 
-/** フォームが自分自身を描くような壊れた PDF で、無限に再帰しないための上限 */
-const maxFormDepth = 16
-
 export type MissingGlyphPage = {
   /** 1 始まりのページ番号 */
   page: number
@@ -48,10 +54,6 @@ type FontInfo = {
   /** 1 文字のコードのバイト数 */
   bytesPerCode: number
 }
-
-const name = (value: string) => PDFName.of(value)
-
-const textShowingOperators = new Set(['Tj', 'TJ', "'", '"'])
 
 /** 文字列のオペランド（<...> や (...)、TJ の配列）から、文字列のバイト列を取り出す */
 export const decodeTextStrings = (operand: string): Uint8Array[] =>
@@ -100,17 +102,7 @@ const decodeLiteralString = (body: string): Uint8Array => {
   return Uint8Array.from(bytes)
 }
 
-type Context = { doc: PDFDocument; fonts: Map<PDFObject, FontInfo> }
-
-const lookup = (ctx: Context, value: PDFObject | undefined) =>
-  value instanceof PDFRef ? ctx.doc.context.lookup(value) : value
-
-const lookupDict = (ctx: Context, value: PDFObject | undefined) => {
-  const resolved = lookup(ctx, value)
-  if (resolved instanceof PDFDict) return resolved
-  if (resolved instanceof PDFRawStream) return resolved.dict
-  return undefined
-}
+type Context = PdfContext & { fonts: Map<PDFObject, FontInfo> }
 
 /** フォントの辞書から、豆腐の判定に使う情報を作る */
 const readFont = (ctx: Context, font: PDFDict): FontInfo => {
@@ -172,64 +164,52 @@ const collectMissingGlyphs = (
   missing: Map<string, number>,
   depth = 0,
 ) => {
-  const streams = lookup(ctx, stream)
-  const list =
-    streams instanceof PDFArray
-      ? streams.asArray().map((item) => lookup(ctx, item))
-      : [streams]
   let font: FontInfo | undefined
   const stack: Array<FontInfo | undefined> = []
-  for (const item of list) {
-    if (!(item instanceof PDFRawStream)) continue
-    const content = decodePDFRawStream(item).decode()
-    for (const { operator, operands } of tokenizeContentStream(content)) {
-      if (operator === 'q') {
-        // フォントはグラフィックス状態の一部なので、q と Q で保存・復元される。
-        stack.push(font)
-      } else if (operator === 'Q') {
-        font = stack.pop()
-      } else if (operator === 'Tf') {
-        const fontName = operands.at(-2)
-        const fonts = lookupDict(ctx, resources?.get(name('Font')))
-        font = fontName
-          ? getFont(ctx, fonts?.get(name(fontName.slice(1))))
-          : undefined
-      } else if (textShowingOperators.has(operator)) {
-        const isMissing = font?.isMissing
-        const operand = operands.at(-1)
-        if (!font || !isMissing || !operand) continue
-        for (const bytes of decodeTextStrings(operand)) {
-          for (
-            let i = 0;
-            i + font.bytesPerCode <= bytes.length;
-            i += font.bytesPerCode
-          ) {
-            const code =
-              font.bytesPerCode === 2
-                ? (bytes[i] << 8) + bytes[i + 1]
-                : bytes[i]
-            if (isMissing(code)) {
-              missing.set(font.name, (missing.get(font.name) ?? 0) + 1)
-            }
+  for (const { operator, operands } of readOperations(ctx, stream)) {
+    if (operator === 'q') {
+      // フォントはグラフィックス状態の一部なので、q と Q で保存・復元される。
+      stack.push(font)
+    } else if (operator === 'Q') {
+      font = stack.pop()
+    } else if (operator === 'Tf') {
+      const fontName = operands.at(-2)
+      const fonts = lookupDict(ctx, resources?.get(name('Font')))
+      font = fontName
+        ? getFont(ctx, fonts?.get(name(fontName.slice(1))))
+        : undefined
+    } else if (textShowingOperators.has(operator)) {
+      const isMissing = font?.isMissing
+      const operand = operands.at(-1)
+      if (!font || !isMissing || !operand) continue
+      for (const bytes of decodeTextStrings(operand)) {
+        for (
+          let i = 0;
+          i + font.bytesPerCode <= bytes.length;
+          i += font.bytesPerCode
+        ) {
+          const code =
+            font.bytesPerCode === 2 ? (bytes[i] << 8) + bytes[i + 1] : bytes[i]
+          if (isMissing(code)) {
+            missing.set(font.name, (missing.get(font.name) ?? 0) + 1)
           }
         }
-      } else if (operator === 'Do' && depth < maxFormDepth) {
-        const xObjectName = operands.at(-1)
-        const xObjects = lookupDict(ctx, resources?.get(name('XObject')))
-        const xObject = lookup(
-          ctx,
-          xObjectName ? xObjects?.get(name(xObjectName.slice(1))) : undefined,
-        )
-        if (
-          !(xObject instanceof PDFRawStream) ||
-          xObject.dict.get(name('Subtype'))?.toString() !== '/Form'
-        ) {
-          continue
-        }
-        const formResources =
-          lookupDict(ctx, xObject.dict.get(name('Resources'))) ?? resources
-        collectMissingGlyphs(ctx, xObject, formResources, missing, depth + 1)
       }
+    } else if (operator === 'Do' && depth < maxFormDepth) {
+      const xObject = lookup(ctx, xObjectRef(ctx, resources, operands))
+      if (
+        !(xObject instanceof PDFRawStream) ||
+        xObject.dict.get(name('Subtype'))?.toString() !== '/Form'
+      ) {
+        continue
+      }
+      collectMissingGlyphs(
+        ctx,
+        xObject,
+        formResources(ctx, xObject, resources),
+        missing,
+        depth + 1,
+      )
     }
   }
 }
