@@ -15,44 +15,52 @@ const { makeSvgOpaque, makeSvgDataUriOpaque, rehypeOpaqueMermaid } =
     rehypeOpaqueMermaid: () => (tree: HastNode) => void
   }
 
+/** CSS の宣言を <style> に入れて変換し、宣言だけを取り出す */
+const opaqueCss = (declarations: string) => {
+  const [open, close] = ['<style>.x{', '}</style>']
+  const result = makeSvgOpaque(`${open}${declarations}${close}`)
+  expect(result.startsWith(open) && result.endsWith(close)).toBe(true)
+  return result.slice(open.length, -close.length)
+}
+
 describe('makeSvgOpaque', () => {
   describe('半透明の色を、白の上に重ねた不透明な色にする', () => {
     test('rgba()', () => {
-      expect(makeSvgOpaque('fill:rgba(232,232,232, 0.8);')).toBe(
+      expect(opaqueCss('fill:rgba(232,232,232, 0.8);')).toBe(
         'fill:rgb(237, 237, 237);',
       )
     })
 
     test('rgba() の不透明度 0 は白、1 は元の色', () => {
-      expect(makeSvgOpaque('rgba(0, 0, 0, 0)')).toBe('rgb(255, 255, 255)')
-      expect(makeSvgOpaque('rgba(10, 20, 30, 1)')).toBe('rgb(10, 20, 30)')
+      expect(opaqueCss('fill:rgba(0, 0, 0, 0)')).toBe('fill:rgb(255, 255, 255)')
+      expect(opaqueCss('fill:rgba(10, 20, 30, 1)')).toBe('fill:rgb(10, 20, 30)')
     })
 
     test('rgb() のスラッシュ区切りと百分率', () => {
-      expect(makeSvgOpaque('rgb(0 0 0 / 50%)')).toBe('rgb(128, 128, 128)')
+      expect(opaqueCss('fill:rgb(0 0 0 / 50%)')).toBe('fill:rgb(128, 128, 128)')
     })
 
     test('不透明度のない rgb() はそのまま', () => {
-      expect(makeSvgOpaque('rgb(1, 2, 3)')).toBe('rgb(1, 2, 3)')
+      expect(opaqueCss('fill:rgb(1, 2, 3)')).toBe('fill:rgb(1, 2, 3)')
     })
 
     test('hsla()', () => {
       // 赤（hsl(0, 100%, 50%)）を 50% で重ねる
-      expect(makeSvgOpaque('hsla(0, 100%, 50%, 0.5)')).toBe(
-        'rgb(255, 128, 128)',
+      expect(opaqueCss('fill:hsla(0, 100%, 50%, 0.5)')).toBe(
+        'fill:rgb(255, 128, 128)',
       )
     })
 
     test('8 桁と 4 桁の 16 進数', () => {
-      expect(makeSvgOpaque('fill="#00000080"')).toBe(
-        'fill="rgb(127, 127, 127)"',
+      expect(makeSvgOpaque('<rect fill="#00000080"/>')).toBe(
+        '<rect fill="rgb(127, 127, 127)"/>',
       )
-      expect(makeSvgOpaque('fill:#0008;')).toBe('fill:rgb(119, 119, 119);')
+      expect(opaqueCss('fill:#0008;')).toBe('fill:rgb(119, 119, 119);')
     })
 
     test('6 桁と 3 桁の 16 進数や、id の参照は変えない', () => {
       const svg =
-        "fill:#9370DB;stroke:#333;marker-end='url(#mermaid-0_flowchart-pointEnd)' href='#abcd-1'"
+        "<style>.a{fill:#9370DB;stroke:#333;marker-end:url(#abcd)}</style><use fill='url(#abcd)' href='#abcd'/>"
       expect(makeSvgOpaque(svg)).toBe(svg)
     })
   })
@@ -61,9 +69,11 @@ describe('makeSvgOpaque', () => {
     test('CSS の opacity、fill-opacity、stroke-opacity', () => {
       expect(
         makeSvgOpaque(
-          '.a{opacity:0.5;}.b{fill-opacity: 50%}.c{stroke-opacity:.2}',
+          '<style>.a{opacity:0.5;}.b{fill-opacity: 50%}.c{stroke-opacity:.2}</style>',
         ),
-      ).toBe('.a{opacity: 1;}.b{fill-opacity: 1}.c{stroke-opacity: 1}')
+      ).toBe(
+        '<style>.a{opacity: 1;}.b{fill-opacity: 1}.c{stroke-opacity: 1}</style>',
+      )
     })
 
     test('属性の opacity、stop-opacity', () => {
@@ -81,27 +91,69 @@ describe('makeSvgOpaque', () => {
   test('塗りと線の transparent を none にし、背景の transparent は変えない', () => {
     expect(
       makeSvgOpaque(
-        ".x{fill:transparent!important;background-color:transparent;}<circle stroke='transparent'/>",
+        "<style>.x{fill:transparent!important;background-color:transparent;}</style><circle stroke='transparent'/>",
       ),
     ).toBe(
-      ".x{fill:none!important;background-color:transparent;}<circle stroke='none'/>",
+      "<style>.x{fill:none!important;background-color:transparent;}</style><circle stroke='none'/>",
     )
   })
 
   test('CSS のフィルターを none にし、属性のフィルターを取り除く', () => {
     expect(
       makeSvgOpaque(
-        ".n{stroke:#9370DB;filter:drop-shadow(1px 2px 2px rgb(185, 185, 185));}<g filter='url(#shadow)'/>",
+        "<style>.n{stroke:#9370DB;filter:drop-shadow(1px 2px 2px rgb(185, 185, 185));}</style><g filter='url(#shadow)'/>",
       ),
-    ).toBe('.n{stroke:#9370DB;filter: none;}<g/>')
+    ).toBe('<style>.n{stroke:#9370DB;filter: none;}</style><g/>')
   })
 
   test('shape-rendering: crispEdges を auto にする', () => {
     expect(
       makeSvgOpaque(
-        `.tick{shape-rendering:crispEdges;}<line shape-rendering="crispEdges"/>`,
+        `<style>.tick{shape-rendering:crispEdges;}</style><line shape-rendering="crispEdges"/>`,
       ),
-    ).toBe(`.tick{shape-rendering:auto;}<line shape-rendering="auto"/>`)
+    ).toBe(
+      `<style>.tick{shape-rendering:auto;}</style><line shape-rendering="auto"/>`,
+    )
+  })
+
+  describe('不透明度 0 で隠した要素は、隠したままにする', () => {
+    test('属性の opacity、fill-opacity、stroke-opacity', () => {
+      expect(makeSvgOpaque(`<rect fill-opacity='0' width='80'/>`)).toBe(
+        `<rect fill-opacity='1' width='80' style="fill: none !important"/>`,
+      )
+      expect(
+        makeSvgOpaque(
+          `<g opacity="0" stroke-opacity="0%" style="color: red">x</g>`,
+        ),
+      ).toBe(
+        `<g opacity="1" stroke-opacity="1" style="visibility: hidden !important; stroke: none !important; color: red">x</g>`,
+      )
+    })
+
+    test('CSS の opacity、fill-opacity', () => {
+      expect(opaqueCss('opacity:0;fill-opacity: 0.0 !important')).toBe(
+        'visibility: hidden !important;fill: none !important',
+      )
+    })
+  })
+
+  describe('図の中の文字は変えない', () => {
+    test.each([
+      '<text>Issue #1234 と #20241231</text>',
+      '<text>opacity: 0.5; fill: transparent; rgba(0, 0, 0, 0.5)</text>',
+      '<foreignObject><p>filter: blur(1px)</p></foreignObject>',
+      `<g aria-label="Issue #1234 &gt; opacity: 0.5" data-id='#abcd'/>`,
+      '<!-- <rect opacity="0.5"/> -->',
+      `<style>.x::after{font-family:&#8217;}</style>`,
+    ])('%s', (svg) => {
+      expect(makeSvgOpaque(svg)).toBe(svg)
+    })
+
+    test('style 属性の色は不透明にし、文字は変えない', () => {
+      expect(
+        makeSvgOpaque(`<p style="color: rgba(0, 0, 0, 0.5)">#1234</p>`),
+      ).toBe(`<p style="color: rgb(128, 128, 128)">#1234</p>`)
+    })
   })
 })
 
