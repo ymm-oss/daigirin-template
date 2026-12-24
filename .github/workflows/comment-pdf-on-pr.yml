@@ -1,4 +1,5 @@
 # build-and-attach-pdf-on-pr.yml が完了したら、作成した PDF のリンクと印刷入稿用 PDF の検査の結果を PR にコメントする。
+# push のたびにコメントが増えないよう、前に書いたコメントがあれば、それを書き換える。
 #
 # フォークからの PR では、build-and-attach-pdf-on-pr.yml のトークンが読み取り専用でコメントできないため、
 # コメントだけをこのワークフローに分けている。workflow_run はベースリポジトリの権限で動くため、
@@ -18,6 +19,11 @@ on:
 permissions:
   actions: read
   pull-requests: write
+
+# 同時に動くと、まだコメントがないと判断してコメントを 2 つ作るおそれがあるため、同じブランチでは 1 つずつ動かす。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
 
 jobs:
   comment-pdf-on-pr:
@@ -100,11 +106,22 @@ jobs:
             ebook_check="❌ ${ebook_problems}ワークフローのログを確認してください"
           fi
 
+          # 前に書いたコメントを見つけるための目印（表示されない）
+          export MARKER="<!-- comment-pdf-on-pr -->"
           {
-            echo "PDF が作成されました。"
+            echo "${MARKER}"
+            echo "PDF が作成されました（${HEAD_SHA}）。"
             echo
             echo "- :page_facing_up: 電子版の [PDF](${artifacts_url}/${ebook_id})（${ebook_check}）"
             echo "- ${press_line}（${press_check}）"
           } > "${RUNNER_TEMP}/comment.md"
 
-          gh pr comment "${pr_number}" --repo "${REPO}" --body-file "${RUNNER_TEMP}/comment.md"
+          # 目印は誰でも書けるため、このワークフロー（github-actions[bot]）が書いたコメントに限る。
+          comment_id="$(gh api --paginate "repos/${REPO}/issues/${pr_number}/comments?per_page=100" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith($ENV.MARKER))) | .id' \
+            | head -n 1)"
+          if [ -n "${comment_id}" ]; then
+            gh api -X PATCH "repos/${REPO}/issues/comments/${comment_id}" -F "body=@${RUNNER_TEMP}/comment.md" > /dev/null
+          else
+            gh pr comment "${pr_number}" --repo "${REPO}" --body-file "${RUNNER_TEMP}/comment.md"
+          fi
