@@ -57,13 +57,18 @@ export const tokenizeContentStream = (
   const isWhite = (c: string) => /[\s\0]/.test(c)
   const isDelimiter = (c: string) => '()<>[]{}/%'.includes(c)
 
-  const readBalanced = (open: string, close: string) => {
+  const readBalanced = (open: string, close: string): string => {
     let depth = 0
     const start = i
     while (i < text.length) {
       const c = text[i]
       if (open === '(' && c === '\\') {
         i += 2
+        continue
+      }
+      if (open !== '(' && c === '(') {
+        // 配列や辞書の中の文字列にある ] や >> を、配列や辞書の終わりとみなさない。
+        readBalanced('(', ')')
         continue
       }
       if (text.startsWith(open, i)) depth++
