@@ -1,6 +1,6 @@
 # 参加表明用のドラフト PR を作成する。記事のファイル名を入力すると、記事のひな形も入れる。
 # GitHub の Actions タブから「Run workflow」を実行すると、実行者の参加表明 PR が作成される。
-# 参加する人の GitHub ID を入力すると、その人の参加表明 PR を代理で作成する。
+# 「代理で作る」を選ぶと、ほかの人の参加表明 PR を代理で作成する。GitHub アカウントのない人の分も作れる。
 #
 # 注意:
 #   リポジトリの Settings > Actions > General > Workflow permissions で
@@ -11,12 +11,17 @@ name: Create Entry Pull-Request
 on:
   workflow_dispatch:
     inputs:
-      login:
-        description: '参加する人の GitHub ID（代理で作るときだけ入力。空なら実行した人）'
-        required: false
-        type: string
       name:
         description: '参加する人の表示名（任意。PR のタイトルと本文に記載されます）'
+        required: false
+        type: string
+      proxy:
+        description: 'ほかの人の代理で作る（上の表示名に、参加する人の名前を入力してください）'
+        required: false
+        default: false
+        type: boolean
+      login:
+        description: '代理のとき: 参加する人の GitHub ID（任意。アカウントがなければ空のまま）'
         required: false
         type: string
       message:
@@ -73,6 +78,7 @@ jobs:
           REPO: ${{ github.repository }}
           BASE: ${{ github.event.repository.default_branch }}
           ACTOR: ${{ github.actor }}
+          PROXY: ${{ inputs.proxy && '1' || '' }}
           LOGIN: ${{ inputs.login }}
           NAME: ${{ inputs.name }}
           MESSAGE: ${{ inputs.message }}
@@ -83,6 +89,7 @@ jobs:
             --repo "$REPO" \
             --base "$BASE" \
             --actor "$ACTOR" \
+            ${PROXY:+--proxy} \
             --login "$LOGIN" \
             --name "$NAME" \
             --message "$MESSAGE" \

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # 参加表明用のドラフト PR を作成する。
 # 作業中のブランチやファイルに影響しないよう、GitHub API 経由でブランチとコミットを作成する。
-# --login に別の人の GitHub ID を付けると、その人の参加表明を代理で作る。
+# --proxy を付けると、ほかの人の参加表明を代理で作る。参加する人は --name と --login で指定し、GitHub アカウントがなければ --name だけでよい。
 # --article を付けると、記事のひな形（yarn new:article と同じもの）を入れたコミットにする。付けないと空コミットにする。
 #
 # 使い方:
-#   .github/scripts/create-entry-pr.sh [--login <参加する人の GitHub ID>] [--name <表示名>] [--message <ひとこと>] [--article <記事のファイル名>] [--title <記事のタイトル>] [--repo <owner/repo>] [--base <ブランチ>]
+#   .github/scripts/create-entry-pr.sh [--proxy] [--login <参加する人の GitHub ID>] [--name <表示名>] [--message <ひとこと>] [--article <記事のファイル名>] [--title <記事のタイトル>] [--repo <owner/repo>] [--base <ブランチ>]
 #
 # 必要なもの:
 #   - GitHub CLI (gh) と、対象リポジトリへの書き込み権限を持つ認証情報（GH_TOKEN または gh auth login）
@@ -13,6 +13,7 @@
 
 set -euo pipefail
 
+PROXY=""
 LOGIN=""
 # PR を作る人（既定は gh の認証情報の人）。GitHub Actions のトークンでは調べられないため、ワークフローから渡す。
 ACTOR=""
@@ -25,6 +26,7 @@ BASE=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
+    --proxy) PROXY=1; shift ;;
     --login) LOGIN="$2"; shift 2 ;;
     --actor) ACTOR="$2"; shift 2 ;;
     --name) NAME="$2"; shift 2 ;;
@@ -37,6 +39,14 @@ while [ $# -gt 0 ]; do
     *) echo "エラー: 不明な引数です: $1" >&2; exit 1 ;;
   esac
 done
+
+# 前後の空白と、GitHub ID の先頭の @ を除く
+LOGIN=$(printf '%s' "$LOGIN" | sed -E 's/^[[:space:]]*@?//; s/[[:space:]]+$//')
+NAME=$(printf '%s' "$NAME" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
+if [ -n "$PROXY" ] && [ -z "$LOGIN" ] && [ -z "$NAME" ]; then
+  echo "エラー: 代理で作るときは、参加する人の表示名（--name）か GitHub ID（--login）を指定してください。" >&2
+  exit 1
+fi
 
 # 拡張子と、入力欄に紛れた前後の空白を除く。使えない文字は new-article.ts が確かめる。
 ARTICLE_NAME=$(printf '%s' "$ARTICLE" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//; s/\.md$//')
@@ -60,11 +70,9 @@ fi
 if [ -z "$ACTOR" ]; then
   ACTOR=$(gh api user --jq .login)
 fi
-# 前後の空白と、先頭の @ を除く
-LOGIN=$(printf '%s' "$LOGIN" | sed -E 's/^[[:space:]]*@?//; s/[[:space:]]+$//')
-if [ -z "$LOGIN" ]; then
+if [ -z "$LOGIN" ] && [ -z "$PROXY" ]; then
   LOGIN="$ACTOR"
-else
+elif [ -n "$LOGIN" ]; then
   # GitHub ID に使えない文字は、API の URL に入れる前に断る。
   if ! printf '%s' "$LOGIN" | grep -Eq '^[A-Za-z0-9-]+$' \
     || ! CANONICAL_LOGIN=$(gh api "users/${LOGIN}" --jq .login 2> /dev/null); then
@@ -78,9 +86,13 @@ fi
 # 一人で複数の記事を書く場合があり、また PR を閉じてもブランチは残るため、日時を付けて毎回別のブランチにする。
 # 同じ参加者のオープンな PR があっても重複とはみなさず、新しい PR を作成する。
 # entry/<ID>/<日時> にすると、既存の entry/<ID> ブランチと Git の ref として共存できないため、ハイフンでつなぐ。
-BRANCH="entry/${LOGIN}-$(TZ=Asia/Tokyo date +%Y%m%d-%H%M%S)"
+# 参加する人の GitHub ID がなければ、代理で作る人の ID を使う（表示名は、ブランチ名に使えない文字を含むことがあるため）。
+BRANCH="entry/${LOGIN:-$ACTOR}-$(TZ=Asia/Tokyo date +%Y%m%d-%H%M%S)"
 
-if [ -n "$NAME" ]; then
+if [ -z "$LOGIN" ]; then
+  TITLE="[エントリー] ${NAME}"
+  WHO="${NAME}"
+elif [ -n "$NAME" ]; then
   TITLE="[エントリー] ${NAME} (@${LOGIN})"
   WHO="@${LOGIN}（${NAME}）"
 else
@@ -180,9 +192,11 @@ PR_URL=$(gh pr create \
   --title "$TITLE" \
   --body "$BODY")
 
+# 参加する人の GitHub ID がなければ、代理で作る人を担当者にする。
+ASSIGNEE="${LOGIN:-$ACTOR}"
 # 担当者の設定は失敗しても PR 作成自体は成功しているため、警告のみとする
-gh pr edit "$PR_URL" --repo "$REPO" --add-assignee "$LOGIN" > /dev/null 2>&1 \
-  || echo "警告: 担当者 @${LOGIN} を設定できませんでした。" >&2
+gh pr edit "$PR_URL" --repo "$REPO" --add-assignee "$ASSIGNEE" > /dev/null 2>&1 \
+  || echo "警告: 担当者 @${ASSIGNEE} を設定できませんでした。" >&2
 
 echo "参加表明 PR を作成しました: ${PR_URL}"
 

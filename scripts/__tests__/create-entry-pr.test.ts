@@ -169,6 +169,28 @@ describe('create-entry-pr.sh', { timeout: 30_000 }, () => {
     expect(prBody).toContain('@alice が代理で作成しました')
   })
 
+  test('代理で、参加する人の GitHub ID がなければ、表示名だけで作る', () => {
+    const { status, files, commit, ref, prCreate, prEdit, prBody } = run(
+      '--proxy',
+      '--login',
+      '',
+      '--name',
+      ' 山田 花子 ',
+      '--article',
+      'a',
+    )
+    expect(status).toBe(0)
+    expect(ref?.join(' ')).toContain('refs/heads/entry/alice-')
+    expect(commit).toContain('message=参加表明: 山田 花子')
+    expect(files?.[0][1]).toBe(
+      buildArticleContent('a', { author: '山田 花子' }),
+    )
+    expect(prCreate).toContain('[エントリー] 山田 花子')
+    expect(prEdit?.slice(-2)).toEqual(['--add-assignee', 'alice'])
+    expect(prBody).toContain('山田 花子 は、執筆に参加します')
+    expect(prBody).toContain('@alice が代理で作成しました')
+  })
+
   test('自分の GitHub ID を指定したときは、代理とみなさない', () => {
     const { status, prBody } = run('--login', 'Alice')
     expect(status).toBe(0)
@@ -188,7 +210,12 @@ describe('create-entry-pr.sh', { timeout: 30_000 }, () => {
       message: '英数字',
     },
     {
-      name: '参加する人の GitHub ID がない',
+      name: '代理なのに、参加する人の名前も GitHub ID もない',
+      args: ['--proxy', '--name', ' '],
+      message: '--name',
+    },
+    {
+      name: '参加する人の GitHub ID が見つからない',
       args: ['--login', 'nobody'],
       message: 'nobody',
     },
