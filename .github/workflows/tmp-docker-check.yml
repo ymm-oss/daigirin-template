@@ -1,0 +1,35 @@
+# 【一時的】この PR の変更を Docker で確かめる。確認できたら取り消す。
+name: "[temp] Docker check"
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  after:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo chown -R 1000:1000 book
+      - name: first run installs
+        run: make generate 2>&1 | tee 1.log; grep -q 'Link step' 1.log
+      - name: second run skips
+        run: make generate 2>&1 | tee 2.log; if grep -q 'Link step' 2.log; then exit 1; fi
+      - name: newer yarn.lock installs again
+        run: sleep 2; touch yarn.lock; make generate 2>&1 | tee 3.log; grep -q 'YN0000' 3.log
+      - name: then skips again
+        run: make generate 2>&1 | tee 4.log; if grep -q 'YN0000' 4.log; then exit 1; fi
+      - name: lint image is rebuilt when dependencies change
+        run: |
+          make lint > l1.log 2>&1 || true
+          grep -q 'problems' l1.log
+          a=$(docker images -q textlint)
+          make lint > l2.log 2>&1 || true
+          b=$(docker images -q textlint)
+          echo '# changed' >> yarn.lock
+          make lint > l3.log 2>&1 || true
+          c=$(docker images -q textlint:latest)
+          echo "$a / $b / $c"
+          [ "$a" = "$b" ] && [ "$b" != "$c" ]
