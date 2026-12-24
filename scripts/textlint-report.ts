@@ -1,6 +1,6 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { isMain } from './is-main.ts'
 
 /**
  * textlint の結果（`textlint --format json` の出力）を、GitHub Actions の注釈とジョブの概要にするスクリプト
@@ -114,10 +114,7 @@ const main = () => {
   }
 }
 
-if (
-  process.argv[1] &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
+if (isMain(import.meta.url)) {
   try {
     main()
   } catch (error) {

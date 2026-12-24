@@ -9,10 +9,10 @@
 
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import * as YAML from 'yaml'
 import { escapeMarkdown } from './generate-manuscripts-utils.ts'
+import { isMain } from './is-main.ts'
 import { getManuscriptsPaths } from './manuscripts-paths.ts'
 
 type NewArticleOptions = {
@@ -154,10 +154,7 @@ export function createArticle(
   }
 }
 
-if (
-  process.argv[1] &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
+if (isMain(import.meta.url)) {
   const { manuscriptsDir } = getManuscriptsPaths()
   try {
     const { values, positionals } = parseArgs({

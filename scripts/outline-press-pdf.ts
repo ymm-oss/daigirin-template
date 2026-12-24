@@ -2,7 +2,6 @@ import { spawnSync } from 'node:child_process'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import {
   PDFDict,
   PDFDocument,
@@ -11,6 +10,7 @@ import {
   PDFObjectCopier,
 } from 'pdf-lib'
 import { findFullPageImagePages } from './check-press-pdf.ts'
+import { isMain } from './is-main.ts'
 
 /**
  * 印刷入稿用 PDF の文字をアウトライン化するスクリプト
@@ -232,10 +232,7 @@ const main = async () => {
   console.log(`${outputPath}: 文字をアウトライン化した PDF を作りました。`)
 }
 
-if (
-  process.argv[1] &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
+if (isMain(import.meta.url)) {
   main().catch((error) => {
     console.error(error)
     process.exitCode = 1

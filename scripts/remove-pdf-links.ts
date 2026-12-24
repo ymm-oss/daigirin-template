@@ -1,7 +1,6 @@
 import * as fs from 'node:fs'
-import * as path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRef } from 'pdf-lib'
+import { isMain } from './is-main.ts'
 
 /**
  * PDF からリンクの注釈を取り除くスクリプト
@@ -69,10 +68,7 @@ const main = async () => {
   console.log(`${pdfPath}: リンクの注釈を ${removed} 個取り除きました。`)
 }
 
-if (
-  process.argv[1] &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
+if (isMain(import.meta.url)) {
   main().catch((error) => {
     console.error(error)
     process.exitCode = 1

@@ -15,6 +15,7 @@ on:
       - '.textlintignore'
       - 'prh-rules/**'
       - 'scripts/textlint-report.ts'
+      - 'scripts/is-main.ts'
       # このワークフロー自体を変更したときも動かして確かめる
       - '.github/workflows/textlint-on-pr.yml'
 

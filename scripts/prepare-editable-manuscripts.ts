@@ -7,7 +7,7 @@
 
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { isMain } from './is-main.ts'
 import { getManuscriptsPaths } from './manuscripts-paths.ts'
 
 /**
@@ -56,10 +56,7 @@ export function copyGeneratedToEdited(
   return { copied, skipped, generatedExists: true }
 }
 
-if (
-  process.argv[1] &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
+if (isMain(import.meta.url)) {
   const options = parseOptions(process.argv.slice(2))
   const { copied, skipped, generatedExists } = copyGeneratedToEdited(options)
 
