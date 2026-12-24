@@ -49,3 +49,6 @@ yarn-error.log
 
 # npm
 package-lock.json
+
+# Claude Code の個人用の設定（チームで共有する設定は .claude/settings.json に書く）
+.claude/settings.local.json
