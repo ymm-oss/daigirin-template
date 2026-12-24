@@ -80,22 +80,22 @@ install_node_modules:
 .PHONY: generate
 ## 原稿の自動生成（index.md, authors.md, colophon.md）
 generate: install_node_modules
-	$(NODE_RUN) node ./scripts/generate-manuscripts.cts
+	$(NODE_RUN) node ./scripts/generate-manuscripts.ts
 
 .PHONY: new_article
 ## 新しい記事のひな形を作る（make new_article name=記事のファイル名）
 new_article: install_node_modules
-	$(NODE_RUN) node ./scripts/new-article.cts $(name)
+	$(NODE_RUN) node ./scripts/new-article.ts $(name)
 
 .PHONY: edit
 ## 自動生成ファイルを edited/ へコピーする
 edit: generate
-	$(NODE_RUN) node ./scripts/prepare-editable-manuscripts.cts
+	$(NODE_RUN) node ./scripts/prepare-editable-manuscripts.ts
 
 .PHONY: edit_force
 ## 自動生成ファイルを edited/ へコピーし、手動編集したファイルも上書きする
 edit_force: generate
-	$(NODE_RUN) node ./scripts/prepare-editable-manuscripts.cts --force
+	$(NODE_RUN) node ./scripts/prepare-editable-manuscripts.ts --force
 
 .PHONY: pdf
 ## pdfを生成

@@ -12,7 +12,7 @@ PDF を作る仕組み（`scripts/`、`book/theme/`、`book/*.config.js`、`.git
 ## 必須の制約
 
 - Node.js は `.node-version`（24）、パッケージマネージャーは `package.json` の `packageManager`（Yarn 4）に従う。Yarn は Corepack ではなく Yarn Switch で入れる（GitHub Actions では `yarnpkg/setup-action`）。Docker のコンテナでは、`.yarnrc.yml` の `yarnPath` にあるリリースを `node` で直接実行する。
-- `scripts/` の TypeScript（`.ts`、`.cts`）は Node.js の組み込みの TypeScript 実行で動かす。トランスパイラや `ts-node` を追加しない。
+- `scripts/` の TypeScript は Node.js の組み込みの TypeScript 実行で動かす。モジュールは ES Modules で書く（`book/*.config.js` からは `require` で読み込める）。トランスパイラや `ts-node` を追加しない。
 - Vivliostyle CLI のバージョンは、`package.json` と `Makefile` の `VIVLIOSTYLE_CLI_IMAGE_TAG` で揃える。
 
 ## 進め方

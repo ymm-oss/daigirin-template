@@ -1,21 +1,19 @@
 /**
  * entry.yml と articles.yml から、本の構成（Vivliostyle の entry）と目次の項目を作る共有ユーティリティ。
- * vivliostyle.config.js と generate-manuscripts.cts の両方から使う。
+ * vivliostyle.config.js と generate-manuscripts.ts の両方から使う。
  */
 
-// このファイルが実行時に CommonJS として扱われる。
-// import * as fs from 'node:fs' では動かないため、require でインポートする。
-const fs = require('node:fs')
-const path = require('node:path')
-const { getManuscriptsPaths } = require('./manuscripts-paths.cts')
-const {
-  readYamlFile,
-  isRecord,
-  toText,
+import * as fs from 'node:fs'
+import * as path from 'node:path'
+import { getManuscriptsPaths } from './manuscripts-paths.ts'
+import {
   findUnknownKeys,
-  throwConfigErrors,
   getListFromYaml,
-} = require('./yaml-config.cts')
+  isRecord,
+  readYamlFile,
+  throwConfigErrors,
+  toText,
+} from './yaml-config.ts'
 
 type GeneratedId = 'index' | 'authors' | 'colophon'
 
@@ -38,14 +36,14 @@ type EntryConfigItem =
     }
 
 /** 目次（index.md）に並べる項目。articles は記事の一覧に展開する。 */
-type TocItem =
+export type TocItem =
   | { type: 'generated'; title: string; file: string }
   | { type: 'page'; title: string; file: string }
   | { type: 'articles' }
 
 const GENERATED_IDS: readonly GeneratedId[] = ['index', 'authors', 'colophon']
 
-const GENERATED_FILE_NAME_MAP: Record<GeneratedId, string> = {
+export const GENERATED_FILE_NAME_MAP: Record<GeneratedId, string> = {
   index: 'index.md',
   authors: 'authors.md',
   colophon: 'colophon.md',
@@ -59,7 +57,7 @@ const GENERATED_DEFAULT_TITLE_MAP: Record<GeneratedId, string> = {
 }
 
 // entry.yml がない場合や、有効な項目が 1 つもない場合のフォールバック構成。
-const DEFAULT_ENTRY_CONFIG: EntryConfigItem[] = [
+export const DEFAULT_ENTRY_CONFIG: EntryConfigItem[] = [
   { type: 'generated', id: 'index', title: '', toc: false },
   { type: 'page', title: 'はじめに', file: 'pages/preface.md', toc: true },
   { type: 'articles', toc: true },
@@ -105,7 +103,7 @@ function readConfigList(
  * articles.yml に書かれたファイルがない、.md でない、または重複しているときはエラーにします。
  * @returns 記事ファイル名の配列（articles ディレクトリからの相対パス）
  */
-function getArticleFiles(
+export function getArticleFiles(
   articlesDir: string,
   articlesConfigPath: string,
 ): string[] {
@@ -150,7 +148,7 @@ function getArticleFiles(
  * vivliostyle.config.js の entry 配列に渡すための記事エントリを返します。
  * @returns `articles/filename.md` 形式の配列
  */
-function getArticleEntries(manuscriptsDir?: string): string[] {
+export function getArticleEntries(manuscriptsDir?: string): string[] {
   const { articlesDir, articlesConfigPath } =
     getManuscriptsPaths(manuscriptsDir)
   return getArticleFiles(articlesDir, articlesConfigPath).map(
@@ -162,13 +160,11 @@ function getArticleEntries(manuscriptsDir?: string): string[] {
  * entry.yml の 1 項目を正規化する。不正な項目は、その理由を返す。
  */
 function normalizeEntryConfigItem(
-  raw: unknown,
+  item: unknown,
 ): { item: EntryConfigItem } | { error: string } {
-  if (!isRecord(raw)) {
+  if (!isRecord(item)) {
     return { error: 'type などを持つ項目ではありません' }
   }
-  // require した isRecord では型が絞り込まれないため、明示する。
-  const item = raw as Record<string, unknown>
   const unknownKeys = findUnknownKeys(item, ENTRY_ITEM_KEYS)
   if (unknownKeys.length > 0) {
     return {
@@ -223,7 +219,7 @@ function normalizeEntryConfigItem(
  * 不正な項目や、page の file がないときはエラーにします。
  * @param manuscriptsDir page の file を探すディレクトリ。既定は entry.yml の 2 つ上（book/manuscripts）
  */
-function getEntryConfigItems(
+export function getEntryConfigItems(
   configPath: string = getManuscriptsPaths().entryConfigPath,
   manuscriptsDir: string = path.dirname(path.dirname(configPath)),
 ): EntryConfigItem[] {
@@ -260,7 +256,7 @@ function getEntryConfigItems(
 /**
  * entry.yml の file を vivliostyle entry 用パスに正規化します。
  */
-function toEntryFilePath(filePath: string) {
+export function toEntryFilePath(filePath: string) {
   if (filePath.endsWith('.html')) {
     return `${filePath.slice(0, -'.html'.length)}.md`
   }
@@ -270,18 +266,18 @@ function toEntryFilePath(filePath: string) {
 /**
  * entry.yml の file を目次リンク用パスに正規化します。
  */
-function toTocHrefPath(filePath: string) {
+export function toTocHrefPath(filePath: string) {
   if (filePath.endsWith('.md')) {
     return `${filePath.slice(0, -'.md'.length)}.html`
   }
   return filePath
 }
 
-function getGeneratedFileName(id: GeneratedId) {
+export function getGeneratedFileName(id: GeneratedId) {
   return GENERATED_FILE_NAME_MAP[id]
 }
 
-function getGeneratedTitle(id: GeneratedId, title?: string) {
+export function getGeneratedTitle(id: GeneratedId, title?: string) {
   const trimmed = toText(title)
   return trimmed === '' ? GENERATED_DEFAULT_TITLE_MAP[id] : trimmed
 }
@@ -290,7 +286,10 @@ function getGeneratedTitle(id: GeneratedId, title?: string) {
  * 自動生成ファイルの entry 用パスを返します。
  * 手動編集用ファイル（edited/）が存在する場合はそちらを優先します。
  */
-function getGeneratedEntryPath(fileName: string, manuscriptsDir?: string) {
+export function getGeneratedEntryPath(
+  fileName: string,
+  manuscriptsDir?: string,
+) {
   const { editedDir } = getManuscriptsPaths(manuscriptsDir)
   if (fs.existsSync(path.join(editedDir, fileName))) {
     return `edited/${fileName}`
@@ -298,7 +297,7 @@ function getGeneratedEntryPath(fileName: string, manuscriptsDir?: string) {
   return `generated/${fileName}`
 }
 
-function uniqueEntryPaths(entryPaths: string[]) {
+export function uniqueEntryPaths(entryPaths: string[]) {
   // 同一パスは先頭の1件だけ採用し、Vivliostyle の出力衝突を避ける。
   return [...new Set(entryPaths)]
 }
@@ -306,7 +305,7 @@ function uniqueEntryPaths(entryPaths: string[]) {
 /**
  * vivliostyle.config.js の entry を自動生成します。
  */
-function getBookEntries(manuscriptsDir?: string): string[] {
+export function getBookEntries(manuscriptsDir?: string): string[] {
   const { entryConfigPath } = getManuscriptsPaths(manuscriptsDir)
   const items = getEntryConfigItems(entryConfigPath)
 
@@ -330,7 +329,7 @@ function getBookEntries(manuscriptsDir?: string): string[] {
 /**
  * 目次（index.md）に並べる項目を返します。entry.yml で toc: true の項目だけを使います。
  */
-function getTocItems(manuscriptsDir?: string): TocItem[] {
+export function getTocItems(manuscriptsDir?: string): TocItem[] {
   const { entryConfigPath } = getManuscriptsPaths(manuscriptsDir)
   const items = getEntryConfigItems(entryConfigPath)
 
@@ -356,20 +355,4 @@ function getTocItems(manuscriptsDir?: string): TocItem[] {
 
       return { type: 'articles' }
     })
-}
-
-module.exports = {
-  GENERATED_FILE_NAME_MAP,
-  DEFAULT_ENTRY_CONFIG,
-  getArticleFiles,
-  getArticleEntries,
-  getEntryConfigItems,
-  toEntryFilePath,
-  toTocHrefPath,
-  getGeneratedFileName,
-  getGeneratedTitle,
-  getGeneratedEntryPath,
-  uniqueEntryPaths,
-  getBookEntries,
-  getTocItems,
 }

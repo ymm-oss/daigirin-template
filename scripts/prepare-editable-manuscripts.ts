@@ -5,14 +5,15 @@
  * 手動編集を分離できるようにするスクリプト。
  */
 
-const fs = require('node:fs')
-const path = require('node:path')
-const { getManuscriptsPaths } = require('./manuscripts-paths.cts')
+import * as fs from 'node:fs'
+import * as path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { getManuscriptsPaths } from './manuscripts-paths.ts'
 
 /**
  * CLI オプションを解釈する。現在は --force のみ対応。
  */
-function parseOptions(argv: string[]) {
+export function parseOptions(argv: string[]) {
   return {
     force: argv.includes('--force'),
   }
@@ -23,7 +24,7 @@ function parseOptions(argv: string[]) {
  * force でないときは、手動編集済みのファイルを守るため、既存のファイルを上書きしない。
  * @returns コピーしたファイル名と、既存のため飛ばしたファイル名
  */
-function copyGeneratedToEdited(
+export function copyGeneratedToEdited(
   options: { force: boolean },
   manuscriptsDir?: string,
 ) {
@@ -55,7 +56,10 @@ function copyGeneratedToEdited(
   return { copied, skipped, generatedExists: true }
 }
 
-if (require.main === module) {
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
   const options = parseOptions(process.argv.slice(2))
   const { copied, skipped, generatedExists } = copyGeneratedToEdited(options)
 
@@ -72,5 +76,3 @@ if (require.main === module) {
   console.log(`Copied ${copied.length} file(s).`)
   console.log(`Skipped ${skipped.length} file(s).`)
 }
-
-module.exports = { copyGeneratedToEdited, parseOptions }

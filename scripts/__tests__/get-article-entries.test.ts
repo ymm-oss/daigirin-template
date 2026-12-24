@@ -1,13 +1,10 @@
 import * as fs from 'node:fs'
-import { createRequire } from 'node:module'
 import * as os from 'node:os'
 import * as path from 'node:path'
-
-const require = createRequire(import.meta.url)
-const {
+import {
   DEFAULT_ENTRY_CONFIG,
-  getArticleFiles,
   getArticleEntries,
+  getArticleFiles,
   getBookEntries,
   getEntryConfigItems,
   getGeneratedEntryPath,
@@ -17,26 +14,7 @@ const {
   toEntryFilePath,
   toTocHrefPath,
   uniqueEntryPaths,
-} = require('../get-article-entries.cts') as {
-  DEFAULT_ENTRY_CONFIG: Array<Record<string, unknown>>
-  getArticleFiles: (articlesDir: string, articlesConfigPath: string) => string[]
-  getArticleEntries: (manuscriptsDir?: string) => string[]
-  getBookEntries: (manuscriptsDir?: string) => string[]
-  getEntryConfigItems: (
-    configPath: string,
-    manuscriptsDir?: string,
-  ) => Array<Record<string, unknown>>
-  getGeneratedEntryPath: (fileName: string, manuscriptsDir?: string) => string
-  getGeneratedFileName: (id: 'index' | 'authors' | 'colophon') => string
-  getGeneratedTitle: (
-    id: 'index' | 'authors' | 'colophon',
-    title?: string,
-  ) => string
-  getTocItems: (manuscriptsDir?: string) => Array<Record<string, unknown>>
-  toEntryFilePath: (filePath: string) => string
-  toTocHrefPath: (filePath: string) => string
-  uniqueEntryPaths: (entryPaths: string[]) => string[]
-}
+} from '../get-article-entries.ts'
 
 describe('getArticleFiles', () => {
   let tmpDir: string

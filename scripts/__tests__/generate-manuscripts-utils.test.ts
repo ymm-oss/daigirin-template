@@ -1,69 +1,25 @@
-import { createRequire } from 'node:module'
-
-type Article = { file: string; title: string; author: string; profile: string }
-type TocItem =
-  | { type: 'generated'; title: string; file: string }
-  | { type: 'page'; title: string; file: string }
-  | { type: 'articles' }
-type BookConfig = {
-  title: string
-  author: string
-  articlesToc: string
-  profileTemplate: string
-  editionHistory: string
-  copyrightYear: string
-  colophonRows: Array<{ label: string; value: string }>
-}
-
-const require = createRequire(import.meta.url)
-const {
-  parseFrontMatter,
-  findFirstHeading,
-  resolveArticleTitle,
-  resolveArticleAuthor,
-  readArticle,
+import { VFM } from '@vivliostyle/vfm'
+import {
+  type Article,
   applyTemplate,
-  escapeMarkdown,
   escapeLinkText,
-  toHardLineBreaks,
-  getArticlesTocLabel,
-  groupArticlesByAuthor,
-  generateIndex,
+  escapeMarkdown,
+  findFirstHeading,
   generateAuthors,
   generateColophon,
-} = require('../generate-manuscripts-utils.cts') as {
-  parseFrontMatter: (content: string, label?: string) => Record<string, unknown>
-  findFirstHeading: (content: string) => string
-  resolveArticleTitle: (
-    frontMatter: Record<string, unknown>,
-    content: string,
-    fileName: string,
-  ) => string
-  resolveArticleAuthor: (frontMatter: Record<string, unknown>) => string
-  readArticle: (file: string, content: string) => Article
-  applyTemplate: (template: string, values: Record<string, string>) => string
-  escapeMarkdown: (text: string) => string
-  escapeLinkText: (text: string) => string
-  toHardLineBreaks: (text: string) => string
-  getArticlesTocLabel: (article: Article, articlesToc: string) => string
-  groupArticlesByAuthor: (
-    articles: Article[],
-  ) => Map<string, { titles: string[]; profile: string }>
-  generateIndex: (
-    articles: Article[],
-    tocItems: TocItem[],
-    book: Pick<BookConfig, 'title' | 'articlesToc'>,
-  ) => string
-  generateAuthors: (
-    articles: Article[],
-    book: Pick<BookConfig, 'profileTemplate'>,
-  ) => string
-  generateColophon: (book: BookConfig) => string
-}
-
-const { DEFAULT_PROFILE_TEMPLATE } = require('../get-book-config.cts') as {
-  DEFAULT_PROFILE_TEMPLATE: string
-}
+  generateIndex,
+  getArticlesTocLabel,
+  groupArticlesByAuthor,
+  parseFrontMatter,
+  readArticle,
+  resolveArticleAuthor,
+  resolveArticleTitle,
+  toHardLineBreaks,
+} from '../generate-manuscripts-utils.ts'
+import {
+  type BookConfig,
+  DEFAULT_PROFILE_TEMPLATE,
+} from '../get-book-config.ts'
 
 function article(overrides: Partial<Article> = {}): Article {
   return {
@@ -289,11 +245,6 @@ describe('applyTemplate', () => {
 
 describe('escapeMarkdown', () => {
   // 実際に本を作るときと同じ VFM で HTML にして、元の文字のまま表示されることを確かめる。
-  const { VFM } = require('@vivliostyle/vfm') as {
-    VFM: (options: { partial: boolean }) => {
-      process: (markdown: string) => Promise<unknown>
-    }
-  }
   const toDisplayedText = async (markdown: string) =>
     String(await VFM({ partial: true }).process(markdown))
       .replace(/<[^>]*>/g, '')

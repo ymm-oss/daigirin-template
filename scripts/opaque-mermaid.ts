@@ -202,7 +202,7 @@ function makeTagOpaque(tag: string): string {
  * 図の中の文字（「Issue #1234」など）を色の指定と取り違えて書き換えないよう、
  * CSS（<style> の { } の中）と、開始タグの属性だけを書き換える。
  */
-function makeSvgOpaque(svg: string): string {
+export function makeSvgOpaque(svg: string): string {
   return svg.replace(
     /<!--[\s\S]*?-->|(<style\b[^>]*>)([\s\S]*?)(<\/style>)|<[a-z](?:"[^"]*"|'[^']*'|[^'">])*>/gi,
     (match, styleOpen?: string, css?: string, styleClose?: string) => {
@@ -217,7 +217,7 @@ function makeSvgOpaque(svg: string): string {
 }
 
 /** SVG のデータ URI の src から透明効果を取り除く。SVG でなければ undefined を返す */
-function makeSvgDataUriOpaque(src: string): string | undefined {
+export function makeSvgDataUriOpaque(src: string): string | undefined {
   if (!src.startsWith(SVG_DATA_URI_PREFIX)) return undefined
   const svg = decodeURIComponent(src.slice(SVG_DATA_URI_PREFIX.length))
   return SVG_DATA_URI_PREFIX + encodeURIComponent(makeSvgOpaque(svg))
@@ -250,14 +250,8 @@ function visit(node: HastNode) {
 }
 
 /** rehype のプラグイン。rehype-mermaid（strategy: 'img-svg'）のあとに使う */
-function rehypeOpaqueMermaid() {
+export function rehypeOpaqueMermaid() {
   return (tree: HastNode) => {
     visit(tree)
   }
-}
-
-module.exports = {
-  makeSvgOpaque,
-  makeSvgDataUriOpaque,
-  rehypeOpaqueMermaid,
 }

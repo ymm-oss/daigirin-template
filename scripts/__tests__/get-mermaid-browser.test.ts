@@ -1,28 +1,12 @@
 import * as fs from 'node:fs'
-import { createRequire } from 'node:module'
 import * as os from 'node:os'
 import * as path from 'node:path'
-
-const require = createRequire(import.meta.url)
-const {
-  getBrowserCacheDirs,
+import {
   findChromeInCacheDir,
-  getSystemBrowserPaths,
+  getBrowserCacheDirs,
   getMermaidBrowserPath,
-} = require('../get-mermaid-browser.cts') as {
-  getBrowserCacheDirs: (
-    platform?: NodeJS.Platform,
-    env?: NodeJS.ProcessEnv,
-    homeDir?: string,
-  ) => string[]
-  findChromeInCacheDir: (cacheDir: string) => string | undefined
-  getSystemBrowserPaths: (platform?: NodeJS.Platform) => string[]
-  getMermaidBrowserPath: (
-    env?: NodeJS.ProcessEnv,
-    cacheDirs?: string[],
-    systemPaths?: string[],
-  ) => string | undefined
-}
+  getSystemBrowserPaths,
+} from '../get-mermaid-browser.ts'
 
 describe('getBrowserCacheDirs', () => {
   test('Docker のイメージの /opt/puppeteer を最初に探す', () => {

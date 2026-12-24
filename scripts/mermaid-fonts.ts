@@ -7,17 +7,18 @@
  * 日本語のフォントがないため、Linux では、テーマに同梱の Noto Sans JP を OS のフォントとして足す（book/fonts.conf）。
  */
 
-// このファイルが実行時に CommonJS として扱われる。
-// import * as path from 'node:path' では動かないため、require でインポートする。
-const path = require('node:path')
+import * as path from 'node:path'
 
 /**
  * Mermaid の図のフォント。本文（テーマ）と同じ Noto Sans JP にそろえる。
  * Noto Sans JP がない環境（Noto Sans JP を入れていない macOS など）では、OS のゴシック体を使う。
  */
-const MERMAID_FONT_FAMILY = '"Noto Sans JP", sans-serif'
+export const MERMAID_FONT_FAMILY = '"Noto Sans JP", sans-serif'
 
-const defaultFontconfigPath = path.join(__dirname, '../book/fonts.conf')
+export const defaultFontconfigPath = path.join(
+  import.meta.dirname,
+  '../book/fonts.conf',
+)
 
 /**
  * Linux で、ブラウザが book/fonts.conf のフォントの設定を使うよう、環境変数 FONTCONFIG_FILE を設定する。
@@ -27,7 +28,7 @@ const defaultFontconfigPath = path.join(__dirname, '../book/fonts.conf')
  * すでに FONTCONFIG_FILE が設定されているときは、利用者の設定を優先して上書きしない。
  * @returns FONTCONFIG_FILE を設定したかどうか
  */
-function useBundledFonts(
+export function useBundledFonts(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
   fontconfigPath: string = defaultFontconfigPath,
@@ -37,10 +38,4 @@ function useBundledFonts(
   }
   env.FONTCONFIG_FILE = fontconfigPath
   return true
-}
-
-module.exports = {
-  MERMAID_FONT_FAMILY,
-  defaultFontconfigPath,
-  useBundledFonts,
 }

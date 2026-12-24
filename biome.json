@@ -10,7 +10,6 @@
     "includes": [
       "**/*.js",
       "**/*.ts",
-      "**/*.cts",
       "**/*.json",
       "!prh-rules/**/*",
       "!node_modules/**/*",

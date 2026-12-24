@@ -1,41 +1,14 @@
 import * as fs from 'node:fs'
-import { createRequire } from 'node:module'
 import * as os from 'node:os'
 import * as path from 'node:path'
-
-const require = createRequire(import.meta.url)
-type NewArticleOptions = { title?: string; author?: string }
-const {
-  toArticleName,
-  buildArticleContent,
+import { readArticle } from '../generate-manuscripts-utils.ts'
+import { getArticleFiles } from '../get-article-entries.ts'
+import {
   appendToArticlesConfig,
+  buildArticleContent,
   createArticle,
-} = require('../new-article.cts') as {
-  toArticleName: (input: string | undefined) => string
-  buildArticleContent: (name: string, options?: NewArticleOptions) => string
-  appendToArticlesConfig: (
-    content: string,
-    fileName: string,
-  ) => string | undefined
-  createArticle: (
-    input: string | undefined,
-    options?: NewArticleOptions,
-    manuscriptsDir?: string,
-  ) => {
-    articlePath: string
-    imagesDir: string
-    addedToArticlesConfig: boolean
-  }
-}
-const { readArticle } = require('../generate-manuscripts-utils.cts') as {
-  readArticle: (
-    file: string,
-    content: string,
-  ) => { file: string; title: string; author: string; profile: string }
-}
-const { getArticleFiles } = require('../get-article-entries.cts') as {
-  getArticleFiles: (articlesDir: string, articlesConfigPath: string) => string[]
-}
+  toArticleName,
+} from '../new-article.ts'
 
 describe('toArticleName', () => {
   test('拡張子 .md を除いた名前を返す', () => {

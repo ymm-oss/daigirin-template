@@ -10,14 +10,12 @@
  * 入れる前の初回のビルドでは Vivliostyle CLI の Chrome を使えず、ほかの候補を探す。
  */
 
-// このファイルが実行時に CommonJS として扱われる。
-// import * as fs from 'node:fs' では動かないため、require でインポートする。
-const fs = require('node:fs')
-const os = require('node:os')
-const path = require('node:path')
+import * as fs from 'node:fs'
+import * as os from 'node:os'
+import * as path from 'node:path'
 
 /** 実行ファイルを直接指定するための環境変数 */
-const MERMAID_BROWSER_PATH_ENV = 'MERMAID_BROWSER_PATH'
+export const MERMAID_BROWSER_PATH_ENV = 'MERMAID_BROWSER_PATH'
 
 /**
  * Vivliostyle CLI が Chrome を入れるディレクトリの候補を返す。
@@ -25,7 +23,7 @@ const MERMAID_BROWSER_PATH_ENV = 'MERMAID_BROWSER_PATH'
  * - ローカルでは OS のキャッシュディレクトリの vivliostyle/browsers に入る
  *   （@vivliostyle/cli の getCacheDir と同じ場所）。
  */
-function getBrowserCacheDirs(
+export function getBrowserCacheDirs(
   platform: NodeJS.Platform = process.platform,
   env: NodeJS.ProcessEnv = process.env,
   homeDir: string = os.homedir(),
@@ -84,7 +82,7 @@ function compareBuildDirDesc(a: string, b: string): number {
 }
 
 /** キャッシュディレクトリから Chrome の実行ファイルを探す。新しい版を優先する */
-function findChromeInCacheDir(cacheDir: string): string | undefined {
+export function findChromeInCacheDir(cacheDir: string): string | undefined {
   const chromeDir = path.join(cacheDir, 'chrome')
   let buildDirs: string[]
   try {
@@ -102,7 +100,7 @@ function findChromeInCacheDir(cacheDir: string): string | undefined {
 }
 
 /** OS に入っている Chrome・Chromium の実行ファイルの候補 */
-function getSystemBrowserPaths(
+export function getSystemBrowserPaths(
   platform: NodeJS.Platform = process.platform,
 ): string[] {
   if (platform === 'darwin') {
@@ -137,7 +135,7 @@ function getSystemBrowserPaths(
  * 4. どれもなければ undefined を返し、Playwright が自分で入れたブラウザを使う
  *    （`yarn playwright install chromium-headless-shell` で入れる）。
  */
-function getMermaidBrowserPath(
+export function getMermaidBrowserPath(
   env: NodeJS.ProcessEnv = process.env,
   cacheDirs: string[] = getBrowserCacheDirs(process.platform, env),
   systemPaths: string[] = getSystemBrowserPaths(process.platform),
@@ -156,12 +154,4 @@ function getMermaidBrowserPath(
     if (found) return found
   }
   return systemPaths.find((candidate) => fs.existsSync(candidate))
-}
-
-module.exports = {
-  MERMAID_BROWSER_PATH_ENV,
-  getBrowserCacheDirs,
-  findChromeInCacheDir,
-  getSystemBrowserPaths,
-  getMermaidBrowserPath,
 }

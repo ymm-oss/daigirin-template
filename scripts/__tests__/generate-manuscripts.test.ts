@@ -1,15 +1,7 @@
 import * as fs from 'node:fs'
-import { createRequire } from 'node:module'
 import * as os from 'node:os'
 import * as path from 'node:path'
-
-const require = createRequire(import.meta.url)
-const { generateManuscripts } = require('../generate-manuscripts.cts') as {
-  generateManuscripts: (manuscriptsDir?: string) => {
-    writtenFiles: string[]
-    articleCount: number
-  }
-}
+import { generateManuscripts } from '../generate-manuscripts.ts'
 
 describe('generateManuscripts', () => {
   let tmpDir: string

@@ -3,17 +3,15 @@
  * book.yml、articles.yml、entry.yml の読み込みで、同じエラーメッセージと値の扱いにそろえる。
  */
 
-// このファイルが実行時に CommonJS として扱われる。
-// import * as fs from 'node:fs' では動かないため、require でインポートする。
-const fs = require('node:fs')
-const path = require('node:path')
-const YAML = require('yaml')
+import * as fs from 'node:fs'
+import * as path from 'node:path'
+import * as YAML from 'yaml'
 
 /**
  * YAML ファイルを読み、パースした値を返す。
  * ファイルがないときは undefined を返す。YAML として読めないときは、ファイル名を添えたエラーにする。
  */
-function readYamlFile(filePath: string): unknown {
+export function readYamlFile(filePath: string): unknown {
   if (!fs.existsSync(filePath)) {
     return undefined
   }
@@ -23,7 +21,7 @@ function readYamlFile(filePath: string): unknown {
 /**
  * YAML の文字列をパースする。読めないときは、label（ファイル名など）を添えたエラーにする。
  */
-function parseYaml(content: string, label: string): unknown {
+export function parseYaml(content: string, label: string): unknown {
   try {
     return YAML.parse(content)
   } catch (e) {
@@ -34,7 +32,7 @@ function parseYaml(content: string, label: string): unknown {
 }
 
 /** 値が（配列ではない）オブジェクトかを返す。 */
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
@@ -43,7 +41,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * `copyright_year: 2025` のように引用符なしで書いた数値も文字列として受け付ける。
  * 文字列と数値以外（未指定、null、配列など）は空文字にする。
  */
-function toText(value: unknown): string {
+export function toText(value: unknown): string {
   if (typeof value === 'string') {
     return value.trim()
   }
@@ -56,7 +54,7 @@ function toText(value: unknown): string {
 /**
  * YAML の値が、文字列として読める値（文字列、数値）か、未指定（null を含む）かを返す。
  */
-function isTextOrEmpty(value: unknown): boolean {
+export function isTextOrEmpty(value: unknown): boolean {
   return (
     value === undefined ||
     value === null ||
@@ -68,7 +66,7 @@ function isTextOrEmpty(value: unknown): boolean {
 /**
  * record のキーのうち、allowedKeys にないもの（綴りの間違いなど）を返す。
  */
-function findUnknownKeys(
+export function findUnknownKeys(
   record: Record<string, unknown>,
   allowedKeys: readonly string[],
 ): string[] {
@@ -79,7 +77,7 @@ function findUnknownKeys(
  * 設定の誤りをまとめて 1 つのエラーにする。
  * 誤りのある設定でビルドすると意図しない本ができるため、警告ではなくエラーにして止める。
  */
-function throwConfigErrors(configName: string, errors: string[]) {
+export function throwConfigErrors(configName: string, errors: string[]) {
   if (errors.length === 0) return
   throw new Error(
     [
@@ -93,7 +91,7 @@ function throwConfigErrors(configName: string, errors: string[]) {
  * ルートの配列、またはルートのオブジェクトの key の配列を取り出す。
  * どちらでもないときは空配列を返す。
  */
-function getListFromYaml(parsed: unknown, key: string): unknown[] {
+export function getListFromYaml(parsed: unknown, key: string): unknown[] {
   if (Array.isArray(parsed)) {
     return parsed
   }
@@ -101,15 +99,4 @@ function getListFromYaml(parsed: unknown, key: string): unknown[] {
     return parsed[key]
   }
   return []
-}
-
-module.exports = {
-  readYamlFile,
-  parseYaml,
-  isRecord,
-  toText,
-  isTextOrEmpty,
-  findUnknownKeys,
-  throwConfigErrors,
-  getListFromYaml,
 }
