@@ -20,16 +20,19 @@ jobs:
           git fetch origin fix/make-no-auto-install
           git merge --no-edit FETCH_HEAD
       - name: lint image is rebuilt when dependencies change
+        env:
+          TEXT_LINT_IMAGE_NAME: textlint
+          TEXT_LINT_IMAGE_TAG: latest
         run: |
-          make lint > l1.log 2>&1 || true
-          tail -n 5 l1.log
-          grep -q 'problems' l1.log
-          a=$(docker images -q textlint:latest)
-          make lint > l2.log 2>&1 || true
-          grep -q 'problems' l2.log
-          b=$(docker images -q textlint:latest)
-          echo '# changed' >> yarn.lock
-          make lint > l3.log 2>&1 || true
-          c=$(docker images -q textlint:latest)
-          echo "images: $a / $b / $c"
-          [ "$a" = "$b" ] && [ "$b" != "$c" ]
+          layers() { docker image inspect textlint:latest --format '{{json .RootFS.Layers}}' | md5sum; }
+          deps() { docker compose run --rm lint md5sum node_modules/.yarn-state.yml; }
+          run_lint() { make lint > "$1" 2>&1 || true; tail -n 5 "$1"; grep -q 'problems' "$1"; }
+          # textlint の更新（#485）の前の依存で始める
+          git checkout -q 562bd86^1 -- package.json yarn.lock
+          run_lint /tmp/1.log; a=$(layers); da=$(deps)
+          run_lint /tmp/2.log; b=$(layers)
+          git checkout -q 562bd86 -- package.json yarn.lock
+          run_lint /tmp/3.log; c=$(layers); dc=$(deps)
+          echo "layers: $a / $b / $c"
+          echo "deps: $da / $dc"
+          [ "$a" = "$b" ] && [ "$b" != "$c" ] && [ "$da" != "$dc" ]
