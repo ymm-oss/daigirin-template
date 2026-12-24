@@ -12,6 +12,8 @@ const {
   readYamlFile,
   isRecord,
   toText,
+  findUnknownKeys,
+  throwConfigErrors,
   getListFromYaml,
 } = require('./yaml-config.cts')
 
@@ -65,22 +67,11 @@ const DEFAULT_ENTRY_CONFIG: EntryConfigItem[] = [
   { type: 'generated', id: 'colophon', title: '', toc: false },
 ]
 
+/** entry.yml の項目に書けるキー。 */
+const ENTRY_ITEM_KEYS = ['type', 'id', 'title', 'file', 'toc'] as const
+
 function isGeneratedId(value: unknown): value is GeneratedId {
   return GENERATED_IDS.includes(value as GeneratedId)
-}
-
-/**
- * 設定の誤りをまとめて 1 つのエラーにする。
- * 誤りのある設定でビルドすると意図しない本ができるため、警告ではなくエラーにして止める。
- */
-function throwConfigErrors(configName: string, errors: string[]) {
-  if (errors.length === 0) return
-  throw new Error(
-    [
-      `${configName} の設定に誤りがあります。直してから、もう一度実行してください。`,
-      ...errors.map((error: string) => `- ${error}`),
-    ].join('\n'),
-  )
 }
 
 /**
@@ -178,7 +169,23 @@ function normalizeEntryConfigItem(
   }
   // require した isRecord では型が絞り込まれないため、明示する。
   const item = raw as Record<string, unknown>
+  const unknownKeys = findUnknownKeys(item, ENTRY_ITEM_KEYS)
+  if (unknownKeys.length > 0) {
+    return {
+      error: `使えない項目があります（${unknownKeys.join('、')}）。使えるのは ${ENTRY_ITEM_KEYS.join('、')} です`,
+    }
+  }
   const type = toText(item.type)
+  // YAML 1.2 では no や off は文字列になる。表示しないつもりで書いた値を、表示すると解釈しない。
+  if (
+    item.toc !== undefined &&
+    item.toc !== null &&
+    typeof item.toc !== 'boolean'
+  ) {
+    return {
+      error: `toc は true か false にしてください（${String(item.toc)}）`,
+    }
+  }
   const toc = typeof item.toc === 'boolean' ? item.toc : true
 
   if (type === 'generated') {
