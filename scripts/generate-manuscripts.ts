@@ -7,7 +7,6 @@
 
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import {
   generateAuthors,
   generateColophon,
@@ -20,6 +19,7 @@ import {
   getTocItems,
 } from './get-article-entries.ts'
 import { loadBookConfig } from './get-book-config.ts'
+import { isMain } from './is-main.ts'
 import { getManuscriptsPaths } from './manuscripts-paths.ts'
 
 /**
@@ -54,10 +54,7 @@ export function generateManuscripts(manuscriptsDir?: string) {
   return { writtenFiles, articleCount: articles.length }
 }
 
-if (
-  process.argv[1] &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
+if (isMain(import.meta.url)) {
   const { manuscriptsDir } = getManuscriptsPaths()
   try {
     const { writtenFiles, articleCount } = generateManuscripts()

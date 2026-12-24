@@ -1,7 +1,6 @@
 import * as fs from 'node:fs'
-import * as path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { PDFDocument } from 'pdf-lib'
+import { isMain } from './is-main.ts'
 
 /**
  * 本文 PDF に表紙画像を挿入するスクリプト
@@ -84,10 +83,7 @@ const main = async () => {
   }
 }
 
-if (
-  process.argv[1] &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
+if (isMain(import.meta.url)) {
   main().catch((error) => {
     console.error(
       `Error: 表紙画像を結合できませんでした。${error instanceof Error ? error.message : String(error)}`,

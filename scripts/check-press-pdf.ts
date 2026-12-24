@@ -1,6 +1,4 @@
 import * as fs from 'node:fs'
-import * as path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import {
   PDFArray,
   PDFBool,
@@ -13,6 +11,7 @@ import {
   PDFRawStream,
   PDFString,
 } from 'pdf-lib'
+import { isMain } from './is-main.ts'
 import {
   formMatrix,
   formResources,
@@ -597,10 +596,7 @@ const main = async () => {
   process.exitCode = 1
 }
 
-if (
-  process.argv[1] &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
+if (isMain(import.meta.url)) {
   main().catch((error) => {
     console.error(error)
     process.exitCode = 1
