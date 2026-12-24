@@ -7,7 +7,7 @@
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true,
-    "strict": false,
+    "strict": true,
     "skipLibCheck": true
   },
   "include": ["scripts/**/*.ts", "scripts/**/*.cts"]
