@@ -35,7 +35,8 @@ type Call = {
   input: { tree: Array<{ path: string; content: string }> } | null
 }
 
-describe('create-entry-pr.sh', () => {
+// 1 件で gh（Node.js）を何度も起動するため、CPU の少ない CI では既定の 5 秒に届くおそれがある。
+describe('create-entry-pr.sh', { timeout: 30_000 }, () => {
   let tmpDir: string
 
   beforeEach(() => {
