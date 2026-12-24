@@ -12,6 +12,7 @@ const path = require('node:path')
 const { parseArgs } = require('node:util')
 const YAML = require('yaml')
 const { getManuscriptsPaths } = require('./manuscripts-paths.cts')
+const { escapeMarkdown } = require('./generate-manuscripts-utils.cts')
 
 type NewArticleOptions = {
   title?: string
@@ -69,7 +70,8 @@ function buildArticleContent(name: string, options: NewArticleOptions = {}) {
     `  <div class="doc-author">${escapeHtml(author)}</div>`,
     '</div>',
     '',
-    `# ${title}`,
+    // Array<Int> などのタイトルが、HTML のタグとみなされて消えないようにする。
+    `# ${escapeMarkdown(title)}`,
     '',
     'ここに本文を書きます。',
     '',

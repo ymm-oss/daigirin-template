@@ -23,6 +23,7 @@ const {
   resolveArticleAuthor,
   readArticle,
   applyTemplate,
+  escapeMarkdown,
   escapeLinkText,
   toHardLineBreaks,
   getArticlesTocLabel,
@@ -41,6 +42,7 @@ const {
   resolveArticleAuthor: (frontMatter: Record<string, unknown>) => string
   readArticle: (file: string, content: string) => Article
   applyTemplate: (template: string, values: Record<string, string>) => string
+  escapeMarkdown: (text: string) => string
   escapeLinkText: (text: string) => string
   toHardLineBreaks: (text: string) => string
   getArticlesTocLabel: (article: Article, articlesToc: string) => string
@@ -202,6 +204,15 @@ describe('resolveArticleTitle', () => {
     const result = resolveArticleTitle({}, '本文のみ', 'my-article.md')
     expect(result).toBe('my-article')
   })
+
+  test('front matter の title は記法として解釈されないようにし、H1 は書かれた Markdown のまま使う', () => {
+    expect(resolveArticleTitle({ title: 'Array<Int> 入門' }, '', 'a.md')).toBe(
+      'Array&lt;Int&gt; 入門',
+    )
+    expect(resolveArticleTitle({}, '# `Array<Int>` 入門', 'a.md')).toBe(
+      '`Array<Int>` 入門',
+    )
+  })
 })
 
 describe('resolveArticleAuthor', () => {
@@ -276,7 +287,55 @@ describe('applyTemplate', () => {
   })
 })
 
+describe('escapeMarkdown', () => {
+  // 実際に本を作るときと同じ VFM で HTML にして、元の文字のまま表示されることを確かめる。
+  const { VFM } = require('@vivliostyle/vfm') as {
+    VFM: (options: { partial: boolean }) => {
+      process: (markdown: string) => Promise<unknown>
+    }
+  }
+  const toDisplayedText = async (markdown: string) =>
+    String(await VFM({ partial: true }).process(markdown))
+      .replace(/<[^>]*>/g, '')
+      .replace(/&#x3C;/g, '<')
+      .replace(/&#x26;/g, '&')
+      .trim()
+
+  test.each([
+    'Array<Int> と Result<T, E>',
+    '__init__ と _private と *ポインター*',
+    '`code` と $x$ と ~~取り消し~~',
+    '{漢字|かんじ} と [入門] と C:\\temp',
+    '&lt; と A & B',
+    'C #',
+  ])(
+    '%s が、見出しとリンクの両方で、そのままの文字で表示される',
+    async (text) => {
+      const escaped = escapeMarkdown(text)
+      expect(await toDisplayedText(`# ${escaped}`)).toBe(text)
+      expect(
+        await toDisplayedText(`1. [${escapeLinkText(escaped)}](a.html)`),
+      ).toBe(text)
+    },
+  )
+
+  test('記法にならない文字は変えない', () => {
+    const text = "ゆめみより '23: snake_case と C# と A & B と {title}"
+    expect(escapeMarkdown(text)).toBe(text)
+  })
+})
+
 describe('escapeLinkText', () => {
+  test('すでにエスケープされた文字は、二重にエスケープしない', () => {
+    expect(escapeLinkText('Array\\<Int\\> \\[a\\]')).toBe(
+      'Array\\<Int\\> \\[a\\]',
+    )
+  })
+
+  test('末尾の \\ がリンクの ] を打ち消さないようにする', () => {
+    expect(escapeLinkText('a\\')).toBe('a\\\\')
+  })
+
   test('[ と ] と \\ をエスケープする', () => {
     expect(escapeLinkText('[draft] a\\b')).toBe('\\[draft\\] a\\\\b')
   })
@@ -490,6 +549,12 @@ describe('generateColophon', () => {
       }),
     )
     expect(result).toContain('初版<br>\n2刷<br>\n第二版<br>\n第二版2刷\n')
+  })
+
+  test('書籍タイトルと発行者の < > がタグとして消えないようにする', () => {
+    const result = generateColophon(book({ title: 'A<B>', author: 'C<D>' }))
+    expect(result).toContain('## A&lt;B&gt;')
+    expect(result).toContain('© C&lt;D&gt;')
   })
 
   test('copyright_year を © 表示に含める', () => {
