@@ -8,10 +8,7 @@
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true,
     "strict": false,
-    "skipLibCheck": true,
-    "paths": {
-      "@/*": ["./scripts/*"]
-    }
+    "skipLibCheck": true
   },
   "include": ["scripts/**/*.ts", "scripts/**/*.cts"]
 }
