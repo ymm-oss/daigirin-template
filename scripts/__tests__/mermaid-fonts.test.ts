@@ -1,18 +1,10 @@
 import * as fs from 'node:fs'
-import { createRequire } from 'node:module'
 import * as path from 'node:path'
-
-const require = createRequire(import.meta.url)
-const { MERMAID_FONT_FAMILY, defaultFontconfigPath, useBundledFonts } =
-  require('../mermaid-fonts.cts') as {
-    MERMAID_FONT_FAMILY: string
-    defaultFontconfigPath: string
-    useBundledFonts: (
-      env?: NodeJS.ProcessEnv,
-      platform?: NodeJS.Platform,
-      fontconfigPath?: string,
-    ) => boolean
-  }
+import {
+  defaultFontconfigPath,
+  MERMAID_FONT_FAMILY,
+  useBundledFonts,
+} from '../mermaid-fonts.ts'
 
 describe('useBundledFonts', () => {
   test('Linux では、FONTCONFIG_FILE に book/fonts.conf を設定する', () => {

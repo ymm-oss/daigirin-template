@@ -4,15 +4,16 @@
  * 新しい記事のひな形（front matter 付きの Markdown ファイル）と、画像を置くディレクトリを作るスクリプト。
  * articles.yml に記事を並べているときは、そこにもファイル名を書き足す。
  *
- * 使い方: node ./scripts/new-article.cts <ファイル名> [--title <タイトル>] [--author <著者名>]
+ * 使い方: node ./scripts/new-article.ts <ファイル名> [--title <タイトル>] [--author <著者名>]
  */
 
-const fs = require('node:fs')
-const path = require('node:path')
-const { parseArgs } = require('node:util')
-const YAML = require('yaml')
-const { getManuscriptsPaths } = require('./manuscripts-paths.cts')
-const { escapeMarkdown } = require('./generate-manuscripts-utils.cts')
+import * as fs from 'node:fs'
+import * as path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
+import * as YAML from 'yaml'
+import { escapeMarkdown } from './generate-manuscripts-utils.ts'
+import { getManuscriptsPaths } from './manuscripts-paths.ts'
 
 type NewArticleOptions = {
   title?: string
@@ -29,7 +30,7 @@ const ARTICLE_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/
 /**
  * 引数のファイル名から、拡張子を除いた記事の名前を返す。使えない名前はエラーにする。
  */
-function toArticleName(input: string | undefined): string {
+export function toArticleName(input: string | undefined): string {
   const name = (input ?? '').trim().replace(/\.md$/, '')
   if (name === '') {
     throw new Error(
@@ -52,7 +53,10 @@ function escapeHtml(text: string) {
 /**
  * 記事のひな形の本文を作る。サンプルの記事（sample0.md）と同じ構成にする。
  */
-function buildArticleContent(name: string, options: NewArticleOptions = {}) {
+export function buildArticleContent(
+  name: string,
+  options: NewArticleOptions = {},
+) {
   const title = options.title?.trim() || DEFAULT_TITLE
   const author = options.author?.trim() || DEFAULT_AUTHOR
   // タイトルや著者名に : や # があっても壊れないよう、front matter は YAML として書き出す。
@@ -87,11 +91,11 @@ function buildArticleContent(name: string, options: NewArticleOptions = {}) {
  * ファイル名が 1 つも書かれていない（コメントだけの）ときは、アルファベット順で自動的に
  * 本に入るため、書き足さずに undefined を返す。コメントは残す。
  */
-function appendToArticlesConfig(
+export function appendToArticlesConfig(
   content: string,
   fileName: string,
 ): string | undefined {
-  const doc = YAML.parseDocument(content)
+  const doc: YAML.Document = YAML.parseDocument(content)
   if (doc.errors.length > 0) {
     throw new Error(
       `articles.yml の YAML パースに失敗しました。ファイルの記述を確認してください。\n${doc.errors[0].message}`,
@@ -113,7 +117,7 @@ function appendToArticlesConfig(
  * 記事のひな形と画像のディレクトリを作り、必要なら articles.yml に書き足す。
  * すでに同じ名前の記事があるときは、上書きせずにエラーにする。
  */
-function createArticle(
+export function createArticle(
   input: string | undefined,
   options: NewArticleOptions = {},
   manuscriptsDir?: string,
@@ -150,7 +154,10 @@ function createArticle(
   }
 }
 
-if (require.main === module) {
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
   const { manuscriptsDir } = getManuscriptsPaths()
   try {
     const { values, positionals } = parseArgs({
@@ -176,11 +183,4 @@ if (require.main === module) {
     console.error(`Error: ${e instanceof Error ? e.message : String(e)}`)
     process.exitCode = 1
   }
-}
-
-module.exports = {
-  toArticleName,
-  buildArticleContent,
-  appendToArticlesConfig,
-  createArticle,
 }

@@ -1,27 +1,25 @@
 /**
  * book.yml から本の情報と、目次・著者紹介・奥付の生成の設定を読む共有ユーティリティ。
- * vivliostyle.config.js と generate-manuscripts.cts の両方から使う。
+ * vivliostyle.config.js と generate-manuscripts.ts の両方から使う。
  */
 
-// このファイルが実行時に CommonJS として扱われる。
-// import * as path from 'node:path' では動かないため、require でインポートする。
-const path = require('node:path')
-const { getManuscriptsPaths } = require('./manuscripts-paths.cts')
-const {
-  readYamlFile,
-  isRecord,
-  toText,
-  isTextOrEmpty,
+import * as path from 'node:path'
+import { getManuscriptsPaths } from './manuscripts-paths.ts'
+import {
   findUnknownKeys,
+  isRecord,
+  isTextOrEmpty,
+  readYamlFile,
   throwConfigErrors,
-} = require('./yaml-config.cts')
+  toText,
+} from './yaml-config.ts'
 
 type ColophonRow = {
   label: string
   value: string
 }
 
-type BookConfig = {
+export type BookConfig = {
   /** 本のタイトル（必須）。 */
   title: string
   /** 本の著者（発行者）。省略したときは空文字。 */
@@ -38,9 +36,9 @@ type BookConfig = {
   colophonRows: ColophonRow[]
 }
 
-const DEFAULT_ARTICLES_TOC = '{title}'
-const DEFAULT_PROFILE_TEMPLATE = '### {author}（{title}）\n\n{profile}'
-const DEFAULT_EDITION_HISTORY = '初版'
+export const DEFAULT_ARTICLES_TOC = '{title}'
+export const DEFAULT_PROFILE_TEMPLATE = '### {author}（{title}）\n\n{profile}'
+export const DEFAULT_EDITION_HISTORY = '初版'
 
 /** book.yml に書ける、文字列の項目。 */
 const TEXT_KEYS = [
@@ -90,16 +88,14 @@ function findBookConfigErrors(config: Record<string, unknown>): string[] {
       errors.push(`${position}: label と value を書いてください。`)
       return
     }
-    // require した isRecord では型が絞り込まれないため、明示する。
-    const record = row as Record<string, unknown>
-    const unknownRowKeys = findUnknownKeys(record, COLOPHON_ROW_KEYS)
+    const unknownRowKeys = findUnknownKeys(row, COLOPHON_ROW_KEYS)
     if (unknownRowKeys.length > 0) {
       errors.push(
         `${position}: 使えない項目があります（${unknownRowKeys.join('、')}）。使えるのは label と value です。`,
       )
     }
     for (const key of COLOPHON_ROW_KEYS) {
-      if (!isTextOrEmpty(record[key])) {
+      if (!isTextOrEmpty(row[key])) {
         errors.push(`${position}: ${key} には文字列を書いてください。`)
       }
     }
@@ -135,7 +131,7 @@ function toColophonRows(value: unknown): ColophonRow[] {
  * タイトルは PDF の文書情報（PDF/X-1a で必須の Title）にも使うため、必須にする。
  * ほかの項目は省略でき、省略したときは既定値を使う。書いた項目に誤りがあればエラーにする。
  */
-function loadBookConfig(
+export function loadBookConfig(
   configPath: string = getManuscriptsPaths().bookConfigPath,
 ): BookConfig {
   const fileName = path.basename(configPath)
@@ -166,11 +162,4 @@ function loadBookConfig(
     copyrightYear: toText(config.copyright_year),
     colophonRows: toColophonRows(config.colophon_rows),
   }
-}
-
-module.exports = {
-  DEFAULT_ARTICLES_TOC,
-  DEFAULT_PROFILE_TEMPLATE,
-  DEFAULT_EDITION_HISTORY,
-  loadBookConfig,
 }

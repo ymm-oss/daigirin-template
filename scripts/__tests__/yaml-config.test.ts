@@ -1,16 +1,12 @@
 import * as fs from 'node:fs'
-import { createRequire } from 'node:module'
 import * as os from 'node:os'
 import * as path from 'node:path'
-
-const require = createRequire(import.meta.url)
-const { readYamlFile, isRecord, toText, getListFromYaml } =
-  require('../yaml-config.cts') as {
-    readYamlFile: (filePath: string) => unknown
-    isRecord: (value: unknown) => boolean
-    toText: (value: unknown) => string
-    getListFromYaml: (parsed: unknown, key: string) => unknown[]
-  }
+import {
+  getListFromYaml,
+  isRecord,
+  readYamlFile,
+  toText,
+} from '../yaml-config.ts'
 
 describe('readYamlFile', () => {
   let tmpDir: string

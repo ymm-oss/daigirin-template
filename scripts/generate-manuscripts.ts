@@ -5,27 +5,28 @@
  * authors.md（著者紹介）および colophon.md（奥付）を generated/ に自動生成するスクリプト。
  */
 
-const fs = require('node:fs')
-const path = require('node:path')
-const {
+import * as fs from 'node:fs'
+import * as path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import {
+  generateAuthors,
+  generateColophon,
+  generateIndex,
+  readArticle,
+} from './generate-manuscripts-utils.ts'
+import {
   GENERATED_FILE_NAME_MAP,
   getArticleFiles,
   getTocItems,
-} = require('./get-article-entries.cts')
-const { loadBookConfig } = require('./get-book-config.cts')
-const { getManuscriptsPaths } = require('./manuscripts-paths.cts')
-const {
-  readArticle,
-  generateIndex,
-  generateAuthors,
-  generateColophon,
-} = require('./generate-manuscripts-utils.cts')
+} from './get-article-entries.ts'
+import { loadBookConfig } from './get-book-config.ts'
+import { getManuscriptsPaths } from './manuscripts-paths.ts'
 
 /**
  * manuscriptsDir（既定は book/manuscripts）の原稿から、generated/ の 3 つのファイルを作る。
  * @returns 書き出したファイルのパスと、読んだ記事の数
  */
-function generateManuscripts(manuscriptsDir?: string) {
+export function generateManuscripts(manuscriptsDir?: string) {
   const { articlesDir, articlesConfigPath, bookConfigPath, generatedDir } =
     getManuscriptsPaths(manuscriptsDir)
 
@@ -53,7 +54,10 @@ function generateManuscripts(manuscriptsDir?: string) {
   return { writtenFiles, articleCount: articles.length }
 }
 
-if (require.main === module) {
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
   const { manuscriptsDir } = getManuscriptsPaths()
   try {
     const { writtenFiles, articleCount } = generateManuscripts()
@@ -68,8 +72,4 @@ if (require.main === module) {
     console.error(`Error: ${e instanceof Error ? e.message : String(e)}`)
     process.exitCode = 1
   }
-}
-
-module.exports = {
-  generateManuscripts,
 }

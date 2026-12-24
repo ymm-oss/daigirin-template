@@ -1,12 +1,7 @@
 import * as fs from 'node:fs'
-import { createRequire } from 'node:module'
 import * as os from 'node:os'
 import * as path from 'node:path'
-
-const require = createRequire(import.meta.url)
-const { loadBookConfig } = require('../get-book-config.cts') as {
-  loadBookConfig: (configPath?: string) => { title: string; author: string }
-}
+import { loadBookConfig } from '../get-book-config.ts'
 
 describe('loadBookConfig', () => {
   let tmpDir: string

@@ -1,11 +1,11 @@
-const { getBookEntries } = require('../scripts/get-article-entries.cts')
-const { loadBookConfig } = require('../scripts/get-book-config.cts')
-const { getMermaidBrowserPath } = require('../scripts/get-mermaid-browser.cts')
+const { getBookEntries } = require('../scripts/get-article-entries.ts')
+const { loadBookConfig } = require('../scripts/get-book-config.ts')
+const { getMermaidBrowserPath } = require('../scripts/get-mermaid-browser.ts')
 const {
   MERMAID_FONT_FAMILY,
   useBundledFonts,
-} = require('../scripts/mermaid-fonts.cts')
-const { rehypeOpaqueMermaid } = require('../scripts/opaque-mermaid.cts')
+} = require('../scripts/mermaid-fonts.ts')
+const { rehypeOpaqueMermaid } = require('../scripts/opaque-mermaid.ts')
 // rehype-mermaid と @vivliostyle/vfm は ESM 専用だが、Node.js 22.12 以降は
 // トップレベルの await がない ESM を require できる。
 const { VFM } = require('@vivliostyle/vfm')

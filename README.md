@@ -208,7 +208,7 @@ flowchart TD
 ```
 ````
 
-- 図は、ビルドのときにブラウザ（Chrome）で描きます（[rehype-mermaid](https://github.com/remcohaszing/rehype-mermaid)）。ブラウザは、次の順に探します（[scripts/get-mermaid-browser.cts](scripts/get-mermaid-browser.cts)）。
+- 図は、ビルドのときにブラウザ（Chrome）で描きます（[rehype-mermaid](https://github.com/remcohaszing/rehype-mermaid)）。ブラウザは、次の順に探します（[scripts/get-mermaid-browser.ts](scripts/get-mermaid-browser.ts)）。
   1. 環境変数 `MERMAID_BROWSER_PATH` に書いた実行ファイル
   2. Vivliostyle CLI が PDF を作るために入れた Chrome（Docker のイメージに入っているもの、またはローカルのキャッシュ）
   3. OS に入っている Google Chrome や Chromium

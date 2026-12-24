@@ -3,10 +3,12 @@
  * ファイルを読み書きせず、文字列を受け取って文字列を返す。
  */
 
-const { parseYaml, isRecord, toText } = require('./yaml-config.cts')
+import type { TocItem } from './get-article-entries.ts'
+import type { BookConfig } from './get-book-config.ts'
+import { isRecord, parseYaml, toText } from './yaml-config.ts'
 
 /** 生成に使う記事の情報。 */
-type Article = {
+export type Article = {
   /** articles ディレクトリからの相対パス（例: sample0.md）。 */
   file: string
   /** 記事タイトル（Markdown）。 */
@@ -15,27 +17,6 @@ type Article = {
   author: string
   /** 自己紹介（Markdown）。 */
   profile: string
-}
-
-type TocItem =
-  | { type: 'generated'; title: string; file: string }
-  | { type: 'page'; title: string; file: string }
-  | { type: 'articles' }
-
-type ColophonRow = {
-  label: string
-  value: string
-}
-
-/** 生成に使う book.yml の設定（get-book-config.cts の loadBookConfig の戻り値）。 */
-type BookConfig = {
-  title: string
-  author: string
-  articlesToc: string
-  profileTemplate: string
-  editionHistory: string
-  copyrightYear: string
-  colophonRows: ColophonRow[]
 }
 
 // 生成するファイルの先頭。柱（ページ上部の見出し）を出さず、手で編集しないよう注意を書く。
@@ -60,7 +41,7 @@ const FRONT_MATTER_PATTERN =
  * front matter がない、またはオブジェクトでないときは空オブジェクトを返す。
  * YAML として読めないときは、label（ファイル名）を添えたエラーにする。
  */
-function parseFrontMatter(
+export function parseFrontMatter(
   content: string,
   label = 'front matter',
 ): Record<string, unknown> {
@@ -74,7 +55,7 @@ function parseFrontMatter(
  * 本文の最初の H1 見出しを返す。front matter とコードブロックの中は見ない。
  * 見つからないときは空文字を返す。
  */
-function findFirstHeading(content: string) {
+export function findFirstHeading(content: string) {
   const body = content.replace(FRONT_MATTER_PATTERN, '')
   let fence: string | null = null
   for (const line of body.split(/\r?\n/)) {
@@ -106,7 +87,7 @@ function findFirstHeading(content: string) {
  * 埋め込まれると、バックスラッシュがそのまま表示されるため。文字参照はどちらでも正しく表示される。
  * snake_case の _ や C# の # など、記法にならない文字は、生成したファイルを読みやすくするため変えない。
  */
-function escapeMarkdown(text: string) {
+export function escapeMarkdown(text: string) {
   return text.replace(
     /[<>\\`*$[\]]|&(?=#?\w+;)|~(?=~)|(?<=~)~|(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])|\{(?=[^{}]*\|)|(?<=^|\s)#(?=#*\s*$)/g,
     (char: string) => {
@@ -124,7 +105,7 @@ function escapeMarkdown(text: string) {
  * front matter の title とファイル名は記法を含まない文字列として扱い、
  * H1 は、本文の見出しと同じ表示になるよう、書かれた Markdown のまま使う。
  */
-function resolveArticleTitle(
+export function resolveArticleTitle(
   frontMatter: Record<string, unknown>,
   content: string,
   fileName: string,
@@ -140,14 +121,14 @@ function resolveArticleTitle(
  * front matter から著者名を取得し、Markdown として返す。
  * 値がない場合は空文字を返す。
  */
-function resolveArticleAuthor(frontMatter: Record<string, unknown>) {
+export function resolveArticleAuthor(frontMatter: Record<string, unknown>) {
   return escapeMarkdown(toText(frontMatter.author))
 }
 
 /**
  * 記事ファイルの内容から、生成に使う記事の情報を作る。
  */
-function readArticle(file: string, content: string): Article {
+export function readArticle(file: string, content: string): Article {
   const frontMatter = parseFrontMatter(content, `${file} の front matter`)
   return {
     file,
@@ -162,7 +143,10 @@ function readArticle(file: string, content: string): Article {
  * 1 回の走査で置き換えるため、値の中に {author} などが含まれていても、さらに置き換えない。
  * values にないプレースホルダーはそのまま残す。
  */
-function applyTemplate(template: string, values: Record<string, string>) {
+export function applyTemplate(
+  template: string,
+  values: Record<string, string>,
+) {
   return template.replace(/\{(\w+)\}/g, (placeholder: string, key: string) =>
     Object.hasOwn(values, key) ? values[key] : placeholder,
   )
@@ -173,7 +157,7 @@ function applyTemplate(template: string, values: Record<string, string>) {
  * タイトルに [ や ] があっても、リンクが壊れないようにする。
  * すでにバックスラッシュでエスケープされている文字は、二重にエスケープしない。
  */
-function escapeLinkText(text: string) {
+export function escapeLinkText(text: string) {
   return text.replace(/\\[!-/:-@[-`{-~]|[\\[\]]/g, (match: string) =>
     match.length > 1 ? match : `\\${match}`,
   )
@@ -183,7 +167,7 @@ function escapeLinkText(text: string) {
  * 記事目次ラベルを生成する。
  * book.yml の articles_toc テンプレートを適用し、空なら title を使う。
  */
-function getArticlesTocLabel(article: Article, articlesToc: string) {
+export function getArticlesTocLabel(article: Article, articlesToc: string) {
   const label = applyTemplate(articlesToc, {
     title: article.title,
     author: article.author,
@@ -202,7 +186,7 @@ function tocLine(title: string, href: string) {
  * index.md（目次ページ）本文を生成する。
  * 固定ページ項目と articles 展開項目を1つの目次へ組み立てる。
  */
-function generateIndex(
+export function generateIndex(
   articles: Article[],
   tocItems: TocItem[],
   book: Pick<BookConfig, 'title' | 'articlesToc'>,
@@ -242,7 +226,7 @@ function generateIndex(
  * 空行は段落の区切りとして残す。
  * すでに行末に <br> やスペース 2 つを書いていても、改行が二重にならないよう取り除いてからつなぐ。
  */
-function toHardLineBreaks(text: string) {
+export function toHardLineBreaks(text: string) {
   return text
     .trim()
     .split(/\r?\n(?:[ \t]*\r?\n)+/)
@@ -261,7 +245,7 @@ function toHardLineBreaks(text: string) {
  * 著者ごとに記事タイトルをまとめる。著者の順番は最初の記事の順番にする。
  * profile は、その著者の記事のうち最初の空でない値を使う。著者のない記事は除く。
  */
-function groupArticlesByAuthor(articles: Article[]) {
+export function groupArticlesByAuthor(articles: Article[]) {
   const authorMap = new Map<string, { titles: string[]; profile: string }>()
   for (const article of articles) {
     if (!article.author) continue
@@ -282,7 +266,7 @@ function groupArticlesByAuthor(articles: Article[]) {
  * authors.md（著者紹介ページ）本文を生成する。
  * 著者ごとに記事タイトルを集約し、プロフィールテンプレートへ反映する。
  */
-function generateAuthors(
+export function generateAuthors(
   articles: Article[],
   book: Pick<BookConfig, 'profileTemplate'>,
 ) {
@@ -322,7 +306,7 @@ function generateAuthors(
  * colophon.md（奥付ページ）本文を生成する。
  * 設定値が未指定の項目は、loadBookConfig が既定値で補完している。
  */
-function generateColophon(
+export function generateColophon(
   book: Pick<
     BookConfig,
     'title' | 'author' | 'editionHistory' | 'copyrightYear' | 'colophonRows'
@@ -331,7 +315,7 @@ function generateColophon(
   const yearPart = book.copyrightYear ? `${book.copyrightYear} ` : ''
 
   // label と value は HTML として書き出す（リンクなどの HTML を書けるよう、エスケープしない）。
-  const rowLines = book.colophonRows.flatMap((row: ColophonRow) => [
+  const rowLines = book.colophonRows.flatMap((row) => [
     '  <div class="colophon-row">',
     `    <div class="colophon-label">${row.label}</div>`,
     `    <div class="colophon-value">${row.value}</div>`,
@@ -368,21 +352,4 @@ function generateColophon(
     '</section>',
     '',
   ].join('\n')
-}
-
-module.exports = {
-  parseFrontMatter,
-  findFirstHeading,
-  resolveArticleTitle,
-  resolveArticleAuthor,
-  readArticle,
-  applyTemplate,
-  escapeMarkdown,
-  escapeLinkText,
-  toHardLineBreaks,
-  getArticlesTocLabel,
-  groupArticlesByAuthor,
-  generateIndex,
-  generateAuthors,
-  generateColophon,
 }

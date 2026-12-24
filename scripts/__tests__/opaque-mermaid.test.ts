@@ -1,4 +1,8 @@
-import { createRequire } from 'node:module'
+import {
+  makeSvgDataUriOpaque,
+  makeSvgOpaque,
+  rehypeOpaqueMermaid,
+} from '../opaque-mermaid.ts'
 
 type HastNode = {
   type: string
@@ -6,14 +10,6 @@ type HastNode = {
   properties?: Record<string, unknown>
   children?: HastNode[]
 }
-
-const require = createRequire(import.meta.url)
-const { makeSvgOpaque, makeSvgDataUriOpaque, rehypeOpaqueMermaid } =
-  require('../opaque-mermaid.cts') as {
-    makeSvgOpaque: (svg: string) => string
-    makeSvgDataUriOpaque: (src: string) => string | undefined
-    rehypeOpaqueMermaid: () => (tree: HastNode) => void
-  }
 
 /** CSS の宣言を <style> に入れて変換し、宣言だけを取り出す */
 const opaqueCss = (declarations: string) => {

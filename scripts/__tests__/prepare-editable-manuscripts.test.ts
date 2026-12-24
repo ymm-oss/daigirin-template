@@ -1,17 +1,10 @@
 import * as fs from 'node:fs'
-import { createRequire } from 'node:module'
 import * as os from 'node:os'
 import * as path from 'node:path'
-
-const require = createRequire(import.meta.url)
-const { copyGeneratedToEdited, parseOptions } =
-  require('../prepare-editable-manuscripts.cts') as {
-    copyGeneratedToEdited: (
-      options: { force: boolean },
-      manuscriptsDir?: string,
-    ) => { copied: string[]; skipped: string[]; generatedExists: boolean }
-    parseOptions: (argv: string[]) => { force: boolean }
-  }
+import {
+  copyGeneratedToEdited,
+  parseOptions,
+} from '../prepare-editable-manuscripts.ts'
 
 describe('parseOptions', () => {
   test('--force があれば force にする', () => {

@@ -3,11 +3,12 @@
  * テストでは一時ディレクトリを manuscriptsDir に渡して、同じ構成を作って使う。
  */
 
-// このファイルが実行時に CommonJS として扱われる。
-// import * as path from 'node:path' では動かないため、require でインポートする。
-const path = require('node:path')
+import * as path from 'node:path'
 
-const defaultManuscriptsDir = path.join(__dirname, '../book/manuscripts')
+export const defaultManuscriptsDir = path.join(
+  import.meta.dirname,
+  '../book/manuscripts',
+)
 
 type ManuscriptsPaths = {
   manuscriptsDir: string
@@ -20,7 +21,7 @@ type ManuscriptsPaths = {
 }
 
 /** manuscriptsDir（既定は book/manuscripts）の中の各パスを返す。 */
-function getManuscriptsPaths(
+export function getManuscriptsPaths(
   manuscriptsDir: string = defaultManuscriptsDir,
 ): ManuscriptsPaths {
   const configDir = path.join(manuscriptsDir, 'config')
@@ -33,9 +34,4 @@ function getManuscriptsPaths(
     bookConfigPath: path.join(configDir, 'book.yml'),
     entryConfigPath: path.join(configDir, 'entry.yml'),
   }
-}
-
-module.exports = {
-  defaultManuscriptsDir,
-  getManuscriptsPaths,
 }
