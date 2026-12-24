@@ -59,5 +59,9 @@
     "vitest": "^5.1.2",
     "yaml": "^2.9.1"
   },
+  "resolutions": {
+    "@vivliostyle/cli/dompurify": "^3.5.0",
+    "@vivliostyle/cli/vite": "~8.1.7"
+  },
   "packageManager": "yarn@4.19.0"
 }
