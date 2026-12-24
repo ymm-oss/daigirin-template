@@ -61,10 +61,9 @@ jobs:
             exit 1
           fi
 
+          # 表紙は任意のため、表紙画像がなければ、表紙付きの PDF を作らずに続ける。
+          # 表紙画像があるのに結合できないときは失敗し、リリースを作らない。
           yarn cover
-          if [ ! -f "${EBOOK_COVERED_PDF_PATH}" ]; then
-            echo "ワーニング: 電子版 PDF の表紙付けがされていません。"
-          fi
       
       # 縮めすぎて図の中の文字が読めない電子版 PDF をリリースに添付しないよう、失敗したらリリースを作らない。
       - name: Check text size
