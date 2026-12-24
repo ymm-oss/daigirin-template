@@ -8,9 +8,9 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
     paths:
-      - 'scripts/outline-press-pdf.ts'
-      - 'scripts/check-press-pdf.ts'
-      - 'scripts/remove-pdf-links.ts'
+      # 使うスクリプトを 1 つずつ書くと、共通の処理を別のファイルに移したときに漏れるため、まとめて指定する。
+      # * は / に一致しないため、scripts/__tests__/ だけの変更では動かない。
+      - 'scripts/*.ts'
       - 'book/vivliostyle.config.press.js'
       - 'book/theme/**'
       - 'package.json'

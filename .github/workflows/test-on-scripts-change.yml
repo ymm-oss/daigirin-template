@@ -11,7 +11,8 @@ on:
       - 'scripts/**'
       - 'package.json'
       - 'yarn.lock'
-      # 型の検査の設定
+      # テストと型の検査の設定
+      - 'vitest.config.ts'
       - 'tsconfig.json'
       # このワークフロー自体を変更したときも動かして確かめる
       - '.github/workflows/test-on-scripts-change.yml'
