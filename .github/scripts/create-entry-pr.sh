@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
-# 参加表明用の空コミットのドラフト PR を作成する。
-# ローカルにリポジトリを clone しなくても、GitHub API 経由でブランチと空コミットを作成する。
+# 参加表明用のドラフト PR を作成する。
+# 作業中のブランチやファイルに影響しないよう、GitHub API 経由でブランチとコミットを作成する。
+# --article を付けると、記事のひな形（yarn new:article と同じもの）を入れたコミットにする。付けないと空コミットにする。
 #
 # 使い方:
-#   .github/scripts/create-entry-pr.sh [--login <GitHub ID>] [--name <表示名>] [--message <ひとこと>] [--repo <owner/repo>] [--base <ブランチ>]
+#   .github/scripts/create-entry-pr.sh [--login <GitHub ID>] [--name <表示名>] [--message <ひとこと>] [--article <記事のファイル名>] [--title <記事のタイトル>] [--repo <owner/repo>] [--base <ブランチ>]
 #
 # 必要なもの:
 #   - GitHub CLI (gh) と、対象リポジトリへの書き込み権限を持つ認証情報（GH_TOKEN または gh auth login）
+#   - --article を付けるときは、Node.js と yarn install で入れた依存
 
 set -euo pipefail
 
 LOGIN=""
 NAME=""
 MESSAGE=""
+ARTICLE=""
+ARTICLE_TITLE=""
 REPO=""
 BASE=""
 
@@ -21,12 +25,27 @@ while [ $# -gt 0 ]; do
     --login) LOGIN="$2"; shift 2 ;;
     --name) NAME="$2"; shift 2 ;;
     --message) MESSAGE="$2"; shift 2 ;;
+    --article) ARTICLE="$2"; shift 2 ;;
+    --title) ARTICLE_TITLE="$2"; shift 2 ;;
     --repo) REPO="$2"; shift 2 ;;
     --base) BASE="$2"; shift 2 ;;
-    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
     *) echo "エラー: 不明な引数です: $1" >&2; exit 1 ;;
   esac
 done
+
+# 拡張子と、入力欄に紛れた前後の空白を除く。使えない文字は new-article.ts が確かめる。
+ARTICLE_NAME=$(printf '%s' "$ARTICLE" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//; s/\.md$//')
+if [ -n "$ARTICLE_TITLE" ] && [ -z "$ARTICLE_NAME" ]; then
+  echo "エラー: --title を使うときは、--article で記事のファイル名も指定してください。" >&2
+  exit 1
+fi
+
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+if [ -n "$ARTICLE_NAME" ] && { ! command -v node > /dev/null || [ ! -d "${ROOT}/node_modules/yaml" ]; }; then
+  echo "エラー: 記事のひな形を作るには、Node.js と依存が必要です。yarn install を実行してから、もう一度実行してください。" >&2
+  exit 1
+fi
 
 if [ -z "$REPO" ]; then
   REPO=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
@@ -51,9 +70,59 @@ else
   WHO="@${LOGIN}"
 fi
 
-# ベースブランチの最新コミットと同じツリーを持つ空コミットを作成する
+# ベースブランチの最新コミットに重ねる。記事がなければ同じツリーのままにして、空コミットにする。
 BASE_SHA=$(gh api "repos/${REPO}/git/ref/heads/${BASE}" --jq .object.sha)
 TREE_SHA=$(gh api "repos/${REPO}/git/commits/${BASE_SHA}" --jq .tree.sha)
+
+if [ -n "$ARTICLE_NAME" ]; then
+  # ローカルのブランチが古くてもベースブランチに合わせられるよう、必要なファイルだけを一時ディレクトリに取り出して作る。
+  # 同じ名前の記事があるなどのエラーは、GitHub に何かを作る前に、ここで止まる。
+  WORK_DIR=$(mktemp -d)
+  trap 'rm -rf "$WORK_DIR"' EXIT
+  mkdir "${WORK_DIR}/articles" "${WORK_DIR}/config"
+  gh api "repos/${REPO}/git/trees/${BASE_SHA}?recursive=1" --jq '.tree[].path' > "${WORK_DIR}/paths"
+  if grep -Fxq -- "book/manuscripts/articles/${ARTICLE_NAME}.md" "${WORK_DIR}/paths"; then
+    : > "${WORK_DIR}/articles/${ARTICLE_NAME}.md"
+  fi
+  if grep -Fxq "book/manuscripts/config/articles.yml" "${WORK_DIR}/paths"; then
+    gh api "repos/${REPO}/contents/book/manuscripts/config/articles.yml?ref=${BASE_SHA}" \
+      -H "Accept: application/vnd.github.raw+json" > "${WORK_DIR}/config/articles.yml"
+  fi
+
+  node "${ROOT}/scripts/new-article.ts" \
+    --manuscripts-dir="$WORK_DIR" \
+    --title="$ARTICLE_TITLE" \
+    --author="${NAME:-$LOGIN}" \
+    -- "$ARTICLE_NAME" > /dev/null
+
+  # Git は空のディレクトリを記録できないため、画像のディレクトリには .gitkeep を置く。
+  FILES=("articles/${ARTICLE_NAME}.md" "articles/images_${ARTICLE_NAME}/.gitkeep")
+  : > "${WORK_DIR}/${FILES[1]}"
+  # articles.yml に記事を並べている本では、ひな形を作るときにファイル名が書き足されている。
+  if [ -f "${WORK_DIR}/config/articles.yml" ]; then
+    FILES+=("config/articles.yml")
+  fi
+  # gh の -f と -F で配列を組み立てないのは、-f を先にすべて処理するため、混ぜると要素の対応がずれるから。
+  TREE_SHA=$(node -e '
+    const fs = require("node:fs")
+    const [workDir, baseTree, ...files] = process.argv.slice(1)
+    const tree = files.map((file) => ({
+      path: `book/manuscripts/${file}`,
+      mode: "100644",
+      type: "blob",
+      content: fs.readFileSync(`${workDir}/${file}`, "utf8"),
+    }))
+    console.log(JSON.stringify({ base_tree: baseTree, tree }))
+  ' "$WORK_DIR" "$TREE_SHA" "${FILES[@]}" \
+    | gh api "repos/${REPO}/git/trees" --input - --jq .sha)
+  NOTES="- 原稿のひな形 \`book/manuscripts/articles/${ARTICLE_NAME}.md\` を作りました。このブランチ \`${BRANCH}\` で編集して、執筆を進めてください。
+- 画像は \`book/manuscripts/articles/images_${ARTICLE_NAME}/\` に置いてください。
+- ひな形のままの状態ではマージしないでください。"
+else
+  NOTES="- 空コミットのみの状態ではマージしないでください。
+- 執筆を始めるときは、このブランチ \`${BRANCH}\` に原稿を追加してください。"
+fi
+
 COMMIT_SHA=$(gh api "repos/${REPO}/git/commits" \
   -f message="参加表明: ${WHO}" \
   -f tree="$TREE_SHA" \
@@ -76,8 +145,7 @@ ${MESSAGE:-（なし）}
 ## 補足
 
 - この PR は進捗管理のための参加表明用ドラフト PR です。
-- 空コミットのみの状態ではマージしないでください。
-- 執筆を始めるときは、このブランチ \`${BRANCH}\` に原稿を追加してください。
+${NOTES}
 EOF
 )
 

@@ -9,6 +9,8 @@ on:
     # scripts/** だけでは起動せず、Vitest などの更新でテストが壊れても気付けない。
     paths:
       - 'scripts/**'
+      # 参加表明の PR を作るスクリプト（scripts/__tests__/create-entry-pr.test.ts で確かめる）
+      - '.github/scripts/**'
       - 'package.json'
       - 'yarn.lock'
       # テストと型の検査の設定

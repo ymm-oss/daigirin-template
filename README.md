@@ -7,13 +7,16 @@
 > [!NOTE]
 > この執筆エントリーは、ゆめみより執筆委員会が執筆者の参加や進捗管理で利用します
 
-進捗管理のため、参加者は空コミットのドラフト PR で作成してください。ローカルに執筆環境を用意しなくても、次のいずれかの方法で参加表明 PR を作成できます。
+進捗管理のため、参加者はドラフト PR で参加を表明してください。次のいずれかの方法で参加表明 PR を作成できます。GitHub Actions なら、ローカルに執筆環境を用意する必要はありません。
 
-- **GitHub Actions**: Actions タブの「Create Entry Pull-Request」ワークフローで「Run workflow」を実行します。表示名とひとことは任意です。
+- **GitHub Actions**: Actions タブの「Create Entry Pull-Request」ワークフローで「Run workflow」を実行します。入力はすべて任意です。
 - **AI コーディングエージェント（Claude Code や Codex など）**: 「参加表明の PR を作って」と依頼します。[スキル](.agents/skills/create-entry-pr/SKILL.md)として用意しているので、Claude Code では `/create-entry-pr` でも実行できます。
-- **シェル**: GitHub CLI にログインした状態で `bash .github/scripts/create-entry-pr.sh --name "表示名" --message "ひとこと"` を実行します。
+- **シェル**: GitHub CLI にログインした状態で `bash .github/scripts/create-entry-pr.sh --name "表示名" --message "ひとこと" --article your_chapter --title "記事のタイトル"` を実行します。どの引数も省略できます。`--article` を使うときは、先に `yarn install` を実行してください。
 
-ブランチ `entry/<GitHub ID>-<日時>` に空コミットを作成し、タイトルが `[エントリー] 表示名 (@GitHub ID)` のドラフト PR を作成します。執筆を始めるときは、このブランチに原稿を追加してください。複数の記事を書く場合は、記事ごとに参加表明 PR を作成してください。
+ブランチ `entry/<GitHub ID>-<日時>` に、タイトルが `[エントリー] 表示名 (@GitHub ID)` のドラフト PR を作成します。複数の記事を書く場合は、記事ごとに参加表明 PR を作成してください。
+
+- **記事のファイル名を指定したとき**: 原稿のひな形と画像のディレクトリを入れます（「記事のひな形を作る」と同じもの）。著者名には表示名（なければ GitHub ID）が入ります。執筆を始めるときは、このブランチのひな形を編集してください。
+- **指定しないとき**: 空コミットだけの PR になります。執筆を始めるときは、このブランチに原稿を追加してください。
 
 なお、GitHub Actions で PR を作成するには、リポジトリの Settings > Actions > General > Workflow permissions で「Allow GitHub Actions to create and approve pull requests」を有効にしてください。
 
