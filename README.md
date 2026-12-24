@@ -23,6 +23,14 @@
 make run
 ```
 
+`make` のコマンドは Docker を使います。Docker がないときは、[Docker Desktop](https://www.docker.com/ja-jp/products/docker-desktop/) などをインストールしてください。macOS では、次のコマンドで、Docker と [Colima](https://github.com/abiosoft/colima) を [Homebrew](https://brew.sh/ja/) で入れることもできます。Colima は、Docker が起動していないときに自動で起動します。
+
+```shell
+make install_docker
+```
+
+Docker を使わずにビルドする方法は、「ローカル環境の Node.js でビルドする」を参照してください。
+
 🔖 [グローバル環境を可能な限り汚染せずに Markdown から組版の PDF を生成（ゆめみ大技林 '23）](https://zenn.dev/yumemi_inc/articles/afe7745cd62af2)
 
 ### 電子版 PDF に表紙画像を追加する
