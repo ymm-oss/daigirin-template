@@ -10,7 +10,7 @@
 進捗管理のため、参加者はドラフト PR で参加を表明してください。次のいずれかの方法で参加表明 PR を作成できます。GitHub Actions なら、ローカルに執筆環境を用意する必要はありません。
 
 - **GitHub Actions**: Actions タブの「Create Entry Pull-Request」ワークフローで「Run workflow」を実行します。入力はすべて任意です。
-- **AI コーディングエージェント（Claude Code や Codex など）**: 「参加表明の PR を作って」と依頼します。[スキル](.agents/skills/create-entry-pr/SKILL.md)として用意しているので、Claude Code では `/create-entry-pr` でも実行できます。
+- **AI コーディングエージェント（Claude Code や Codex など）**: 「参加表明の PR を作って」と依頼します。[スキル](.agents/skills/create-entry-pr/SKILL.md)として用意しているので、Claude Code では `/create-entry-pr` でも実行できます。依頼文の例は、下の「AI エージェントへの依頼文の例」を参照してください。
 - **シェル**: GitHub CLI にログインした状態で `bash .github/scripts/create-entry-pr.sh --name "表示名" --message "ひとこと" --article your_chapter --title "記事のタイトル"` を実行します。どの引数も省略できます。`--article` を使うときは、先に `yarn install` を実行してください。
 
 ブランチ `entry/<GitHub ID>-<日時>` に、タイトルが `[エントリー] 表示名 (@GitHub ID)` のドラフト PR を作成します。複数の記事を書く場合は、記事ごとに参加表明 PR を作成してください。
@@ -23,7 +23,34 @@ GitHub や AI エージェントに慣れていない人の参加表明は、ほ
 - **参加する人に GitHub アカウントがあるとき**: 「参加する人の GitHub ID」（シェルでは `--login`）も指定すると、ブランチ名、タイトル、担当者が参加する人になります。
 - **GitHub アカウントがないとき**: GitHub ID は空のままにします。タイトルは `[エントリー] 表示名` になり、ブランチ名の ID と担当者は代理で作った人になります。
 
-なお、GitHub Actions で PR を作成するには、リポジトリの Settings > Actions > General > Workflow permissions で「Allow GitHub Actions to create and approve pull requests」を有効にしてください。
+### AI エージェントへの依頼文の例
+
+自分の参加表明を作るとき:
+
+```text
+参加表明の PR を作って。
+表示名: 山田 花子
+ひとこと: Swift の並行処理について書きます
+記事のファイル名: swift_concurrency
+記事のタイトル: Swift の並行処理入門
+```
+
+ほかの人の代理で作るとき:
+
+```text
+山田 花子さんの代理で、参加表明の PR を作って。
+GitHub ID: なし
+ひとこと: Swift の並行処理について書きます
+記事のファイル名: swift_concurrency
+記事のタイトル: Swift の並行処理入門
+```
+
+- 代理のとき、参加する人に GitHub アカウントがあれば、`GitHub ID: hanako` のように書きます。
+- 記事のファイル名やタイトルが決まっていなければ、その行を省略できます。ファイル名がなければ、空コミットだけの PR になります。
+
+### GitHub Actions を使うための設定
+
+GitHub Actions で PR を作成するには、リポジトリの Settings > Actions > General > Workflow permissions で「Allow GitHub Actions to create and approve pull requests」を有効にしてください。
 
 ## PDF の生成方法
 
