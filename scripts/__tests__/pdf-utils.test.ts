@@ -27,6 +27,23 @@ describe('tokenizeContentStream', () => {
     ])
   })
 
+  it('配列の中の文字列にある括弧で、配列を区切らない', () => {
+    expect(tokenize('[(a]b) -120 (1 0 0 rg [) (\\)])] TJ 0 g')).toEqual([
+      { operator: 'TJ', operands: ['[(a]b) -120 (1 0 0 rg [) (\\)])]'] },
+      { operator: 'g', operands: ['0'] },
+    ])
+  })
+
+  it('辞書の中の文字列にある括弧で、辞書を区切らない', () => {
+    expect(tokenize('/Span <</ActualText (a>>b) /K [(])]>> BDC EMC')).toEqual([
+      {
+        operator: 'BDC',
+        operands: ['/Span', '<</ActualText (a>>b) /K [(])]>>'],
+      },
+      { operator: 'EMC', operands: [] },
+    ])
+  })
+
   it('インライン画像のデータを読み飛ばし、辞書を残す', () => {
     const operators = tokenize(
       'BI /W 1 /H 1 /CS /RGB /BPC 8 ID \x00rg\xff EI 0 g',
