@@ -59,7 +59,7 @@ yarn verify
 
 ### PR で作られる PDF
 
-PR を作成・更新すると、GitHub Actions が電子版と印刷入稿用の PDF を作り、PR にダウンロードのリンクと印刷入稿用 PDF の検査の結果をコメントします。
+PR を作成・更新すると、GitHub Actions が電子版と印刷入稿用の PDF を作り、PR にダウンロードのリンクと検査の結果をコメントします。PR を更新すると、同じコメントを新しい結果に書き換えます。
 
 - PDF の作成と検査: [build-and-attach-pdf-on-pr.yml](.github/workflows/build-and-attach-pdf-on-pr.yml)（PR の作成・更新で起動）
 - PR へのコメント: [comment-pdf-on-pr.yml](.github/workflows/comment-pdf-on-pr.yml)（PDF の作成が終わると起動）
