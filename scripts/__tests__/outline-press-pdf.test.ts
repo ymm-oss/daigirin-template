@@ -93,7 +93,7 @@ const createSource = async (
         doc.context.obj({
           Type: 'OutputIntent',
           S: 'GTS_PDFX',
-          OutputConditionIdentifier: PDFString.of('Japan Color 2001 Coated'),
+          OutputConditionIdentifier: PDFString.of('Japan Color 2011 Coated'),
           DestOutputProfile: profile,
         }),
       ]),
@@ -204,7 +204,7 @@ describe('restorePdfxLabel', () => {
       intent
         .lookup(PDFName.of('OutputConditionIdentifier'), PDFString)
         .asString(),
-    ).toBe('Japan Color 2001 Coated')
+    ).toBe('Japan Color 2011 Coated')
     const profile = intent.lookup(PDFName.of('DestOutputProfile'))
     expect(profile).toBeInstanceOf(PDFRawStream)
     expect((profile as PDFRawStream).getContents()).toEqual(iccProfile)

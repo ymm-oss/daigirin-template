@@ -52,7 +52,7 @@ const savePdfx = async (
     const intent = doc.context.obj({
       Type: 'OutputIntent',
       S: 'GTS_PDFX',
-      OutputConditionIdentifier: PDFString.of('Japan Color 2001 Coated'),
+      OutputConditionIdentifier: PDFString.of('Japan Color 2011 Coated'),
       DestOutputProfile: profile,
     })
     doc.catalog.set(PDFName.of('OutputIntents'), doc.context.obj([intent]))
