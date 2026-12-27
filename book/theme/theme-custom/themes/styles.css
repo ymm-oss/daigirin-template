@@ -23,6 +23,8 @@
  そのため、画像の高さの上限を本文の領域の高さ（Vivliostyle では 100vh が本文の領域の高さ）にし、
  縦横比を保ったまま縮めて、図が途中で切れないようにする。
  図名（figcaption）がある図は、図名もあわせて 1 ページに収まるように、その分だけ低くする。
+ この高さは calc(100vh - 4em) のように書かない。Vivliostyle は、単位の混ざった calc() を画像の高さとして
+ 計算できず 0 とみなすため、PNG や JPEG の画像が PDF から消える（警告も出ない）。
  縮めすぎて文字が読めなくなった図は、yarn check:text-size（PR とリリースの CI）でエラーにする。
  */
 img {
@@ -31,7 +33,7 @@ img {
 }
 
 figure:has(> figcaption) img {
-  max-height: calc(100vh - 4em);
+  max-height: 90vh;
 }
 
 /* Mermaid の図（rehype-mermaid が作る画像）は、ほかの図と同じく中央に置く */

@@ -11,6 +11,8 @@ on:
       - 'scripts/**'
       # 参加表明の PR を作るスクリプト（scripts/__tests__/create-entry-pr.test.ts で確かめる）
       - '.github/scripts/**'
+      # テーマの CSS（scripts/__tests__/theme-css.test.ts で確かめる）
+      - 'book/theme/**'
       - 'package.json'
       - 'yarn.lock'
       # テストと型の検査の設定
