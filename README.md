@@ -124,7 +124,7 @@ make pdf_press
 印刷入稿用 PDF は、モノクロ印刷向けの PDF/X-1a として出力します。設定は [book/vivliostyle.config.press.js](book/vivliostyle.config.press.js) です。
 
 - Vivliostyle CLI の後処理で、文字・線・画像をグレースケール（K 版のみ）に変換します。
-- PDF/X-1a の識別情報と出力インテント（ICC プロファイル）を付けます。ICC プロファイルは、日本のオフセット印刷（コート紙）の印刷条件を表す Japan Color 2011 Coated を同梱しています。改変と販売はできません（[使用許諾](book/icc/README.md)）。印刷所からプロファイルの指定があれば差し替えてください。
+- PDF/X-1a の識別情報と出力インテント（ICC プロファイル）を付けます。ICC プロファイルは、日本のオフセット印刷（コート紙）の印刷条件を表す Japan Color 2011 Coated を同梱しています。作った本や電子版 PDF の販売、印刷所への入稿は問題なくできます。できないのは、プロファイルのファイルそのものの改変と販売です（[使用許諾](book/icc/README.md)）。印刷所からプロファイルの指定があれば差し替えてください。
 - PDF/X では印刷される範囲にリンクを置けないため、PDF を作ったあとにリンクの注釈を取り除きます（[scripts/remove-pdf-links.ts](scripts/remove-pdf-links.ts)）。見た目は変わらず、PDF 上でリンクをクリックできなくなるだけです。
 - PR とリリースの CI で、カラーや透明効果が残っていないか、フォントが埋め込まれているかなどを検査します（[scripts/check-press-pdf.ts](scripts/check-press-pdf.ts)）。カラー絵文字（`™️` のように絵文字として表示される文字を含む）や半透明の画像は PDF/X-1a に使えないため、検査で指摘されたら原稿を見直してください。
 
